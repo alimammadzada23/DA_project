@@ -101,7 +101,7 @@ def stop_owned(process):
         process.wait(timeout=5)
 
 
-def launch(*,port=8501,browser=True,start_ollama=True,ready_timeout=45):
+def launch(*,port=8501,browser=True,start_ollama=True,ready_timeout=45,background=False):
     dependencies();os.chdir(ROOT)
     directory=ROOT/'outputs/launcher';directory.mkdir(parents=True,exist_ok=True)
     # No credential or question goes in this file. It is session coordination,
@@ -126,8 +126,11 @@ def launch(*,port=8501,browser=True,start_ollama=True,ready_timeout=45):
             if start_ollama:ollama_status()
             selected=find_port(port);prefix='insightpilot-'+hashlib.sha256(str(ROOT).encode()).hexdigest()[:12]
             env=os.environ.copy();env['PYTHONPATH']=str(ROOT/'src')+(os.pathsep+env['PYTHONPATH'] if env.get('PYTHONPATH') else '')
+            # The page may offer Quit only when no Terminal window can do it.
+            env.pop('INSIGHTPILOT_QUIT_PID',None)
+            if background:env['INSIGHTPILOT_QUIT_PID']=str(os.getpid())
             command=[sys.executable,'-m','streamlit','run',str(ROOT/'app.py'),'--server.address=127.0.0.1',
-                '--server.port='+str(selected),'--server.baseUrlPath='+prefix,'--server.headless=true','--browser.gatherUsageStats=false']
+                '--server.port='+str(selected),'--server.baseUrlPath='+prefix,'--server.headless=true','--server.fileWatcherType=none','--browser.gatherUsageStats=false']
             process=subprocess.Popen(command,cwd=ROOT,env=env,start_new_session=True)
             state={'project':str(ROOT),'port':selected,'prefix':prefix,'pid':process.pid}
             lock.seek(0);lock.truncate();json.dump(state,lock);lock.flush()
@@ -138,7 +141,7 @@ def launch(*,port=8501,browser=True,start_ollama=True,ready_timeout=45):
                 time.sleep(.2)
             else:raise RuntimeError('Streamlit did not become ready. No browser was opened; the server started by this launcher will be stopped.')
             url=f'http://127.0.0.1:{selected}/{prefix}/'
-            print('Ready. Press Control-C in this Terminal to stop InsightPilot. Saved workspaces and datasets stay on disk.',flush=True)
+            print('Ready. Use Quit InsightPilot in the left panel to stop it.' if background else 'Ready. Press Control-C in this Terminal to stop InsightPilot. Saved workspaces and datasets stay on disk.',flush=True)
             if browser:open_browser(url)
             else:print(url,flush=True)
             return process.wait()
@@ -153,6 +156,7 @@ def main():
     parser.add_argument('--port',type=int,default=8501)
     parser.add_argument('--no-browser',action='store_true')
     parser.add_argument('--no-ollama-start',action='store_true')
+    parser.add_argument('--background',action='store_true',help='Started by InsightPilot.app, without a Terminal window.')
     parser.add_argument('--check-local-ai',action='store_true')
     parser.add_argument('--diagnostics',action='store_true',help='Only with --check-local-ai; synthetic acceptance diagnostics, never dashboard logging.')
     parser.add_argument('--runs',type=int,default=1)
@@ -172,7 +176,7 @@ def main():
             result=accept(options)
             if sys.stdin.isatty():input('\nPress Return to close this acceptance report. ')
             return result
-        return launch(port=args.port,browser=not args.no_browser,start_ollama=not args.no_ollama_start)
+        return launch(port=args.port,browser=not args.no_browser,start_ollama=not args.no_ollama_start,background=args.background)
     except (RuntimeError,ImportError,OSError) as exc:
         print('InsightPilot could not start: '+str(exc),file=sys.stderr);return 1
 

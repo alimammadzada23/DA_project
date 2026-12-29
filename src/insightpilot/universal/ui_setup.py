@@ -69,12 +69,12 @@ def load_sample(workspace):
 def setup_card(workspace, table, report):
     """The proposed use of every field in one editable table, confirmed with one button."""
     info = workspace.info(table); proposal, date = quick_setup.propose(report, info)
-    first = quick_setup.needed(info)
+    first = quick_setup.needed(info); state = f'{table}-{info["current"][-8:]}'      # a new version starts with fresh choices
     with st.container(border=True, key='setup-card'):
         st.subheader('Is this right?' if first else 'How each field is used')
         st.write('InsightPilot looked at every value and suggests how to use each column. Change anything that is wrong, then confirm.')
         frame = pd.DataFrame(proposal)
-        edited = st.data_editor(frame, hide_index=True, width='stretch', height=min(460, 38 + 35 * len(frame)), key=f'setup-{table}-{info["current"][-8:]}',
+        edited = st.data_editor(frame, hide_index=True, width='stretch', height=min(460, 38 + 35 * len(frame)), key='setup-' + state,
             disabled=['column', 'why'], column_config={'column': 'Column', 'why': 'Why',
                 'use': st.column_config.SelectboxColumn('Use it as', options=quick_setup.USES, required=True)})
         uses = dict(zip(edited.column, edited.use)); dates = [c for c, use in uses.items() if use == quick_setup.DATE]
@@ -82,12 +82,12 @@ def setup_card(workspace, table, report):
         left, right, button = st.columns([1, 1, 1], vertical_alignment='bottom')
         current = info.get('semantics', {}).get('date_basis') or date
         main_date = left.selectbox('Date for trends', [None] + dates, index=1 + dates.index(current) if current in dates else (1 if dates else 0),
-            format_func=lambda v: 'No date' if v is None else v, key=f'setup-date-{table}')
+            format_func=lambda v: 'No date' if v is None else v, key=f'setup-date-{state}-{bool(dates)}')
         additive = [c for c, use in uses.items() if use == quick_setup.ADD]
         best = quick_setup.measure_name(quick_setup.best_measure(report, additive), quick_setup.ADD) if additive else None
         options = numbers + ['Records']
         measure = right.selectbox('Main number', options, index=options.index(best) if best in options else 0,
-            format_func=lambda v: 'Number of rows' if v == 'Records' else v, key=f'setup-measure-{table}')
+            format_func=lambda v: 'Number of rows' if v == 'Records' else v, key=f'setup-measure-{state}-{bool(numbers)}')
         if button.button('Confirm and open dashboard' if first else 'Save changes to fields', type='primary', width='stretch', key=f'setup-apply-{table}'):
             quick_setup.apply(workspace, table, report, uses, main_date, measure)
             from .ui_workflow import go

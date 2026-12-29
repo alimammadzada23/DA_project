@@ -204,11 +204,11 @@ def project_actions(workspace):
     st.session_state['_project-unsaved']=session.is_new or dirty
     name=metadata(workspace)
     with st.container(key='project-actions'):
-        st.caption('Not saved yet' if session.is_new else 'Unsaved changes' if dirty else 'All changes saved')
+        st.caption('Empty project' if session.is_new and not workspace.tables() else 'Not saved yet' if session.is_new else 'Unsaved changes' if dirty else 'All changes saved')
         st.markdown('<span data-project-unsaved="'+('true' if session.is_new or dirty else 'false')+'" hidden></span>',unsafe_allow_html=True)
         if session.is_new:
             left,right=st.columns(2)
-            if left.button('Save Project',type='primary',width='stretch'):
+            if left.button('Save Project',type='primary' if workspace.tables() else 'secondary',width='stretch'):
                 st.session_state['_project-save-open']=True;st.rerun()
             if right.button('Start over',width='stretch',help='Leave this project and begin an empty one.'):request_transition('new',page='Workspace Home')
         else:

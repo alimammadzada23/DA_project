@@ -210,6 +210,23 @@ def test_cleaning_keeps_confirmed_meaning_but_renaming_does_not(shop):
     assert not shop.info(NAME)['semantics'].get('reviewed')
 
 
+def test_setup_choices_follow_the_fixed_version(tmp_path, monkeypatch):
+    """After fixes turn text into dates and numbers, the setup must offer them instead of its earlier empty choices."""
+    from insightpilot.universal.auto.ingest import prepare_file
+    from insightpilot.universal.projects import ProjectSession
+    monkeypatch.chdir(tmp_path); root = tmp_path / 'projects'; session = ProjectSession.start(root)
+    monkeypatch.setenv('INSIGHTPILOT_WORKSPACE_ROOT', str(root)); monkeypatch.setenv('INSIGHTPILOT_UNIVERSAL_WORKSPACE', str(session.directory))
+    prepared, report = prepare_file(ROOT / 'tests/fixtures/ENGINE-09-messy.csv', tmp_path); session.workspace.add_file(prepared, 'm', delimiter=report['delimiter'])
+    app = ok(AppTest.from_file(APP, default_timeout=60).run()); page(app, 'Data Hub')
+    ok(next(r for r in app.radio if r.label == 'Data Hub view').set_value('Dataset library').run())
+    pick = lambda label: next(s for s in app.selectbox if s.label == label).value
+    assert pick('Date for trends') is None
+    ok(next(b for b in app.button if b.label.startswith('Apply ')).click().run())
+    assert pick('Date for trends') == 'data' and pick('Main number').startswith('Total ')
+    ok(next(b for b in app.button if b.label == 'Confirm and open dashboard').click().run())
+    assert app.radio(key='universal-page').value == 'Overview' and session.workspace.info('m')['semantics']['date_basis'] == 'data'
+
+
 # ---------------- where the app runs ----------------
 def test_platform_layer_works_without_threads_or_file_locks(monkeypatch, tmp_path, shop):
     monkeypatch.setattr(platform_support, 'IN_BROWSER', True); monkeypatch.setattr(platform_support.threading, 'Timer', lambda *a: pytest.fail('A browser cannot start threads'))
@@ -225,6 +242,22 @@ def test_slow_queries_are_still_interrupted_on_a_computer():
     connection = Connection()
     with platform_support.interrupt_after(.05, connection): time.sleep(.3)
     assert connection.stopped
+
+
+def test_mac_app_points_at_this_project_and_never_replaces_another_app(tmp_path):
+    import importlib.util
+    import plistlib
+    import subprocess
+    spec = importlib.util.spec_from_file_location('install_mac_app', ROOT / 'scripts/install_mac_app.py'); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
+    app = module.install(tmp_path, project=tmp_path / "Ali's project", draw_icon=False); script = app / 'Contents/MacOS/InsightPilot'
+    subprocess.run(['/bin/bash', '-n', str(script)], check=True)
+    line = next(l for l in script.read_text().splitlines() if l.startswith('PROJECT='))
+    assert subprocess.run(['/bin/bash', '-c', line + '; printf %s "$PROJECT"'], capture_output=True, text=True).stdout == str(tmp_path / "Ali's project")
+    assert plistlib.loads((app / 'Contents/Info.plist').read_bytes())['CFBundleExecutable'] == 'InsightPilot'
+    assert module.install(tmp_path, draw_icon=False) == app                     # its own app is updated
+    (app / 'Contents/Info.plist').write_bytes(plistlib.dumps({'CFBundleIdentifier': 'com.other.app'}))
+    with pytest.raises(SystemExit): module.install(tmp_path, draw_icon=False)
+    assert script.exists()
 
 
 def test_browser_edition_contains_the_app_and_pinned_libraries(tmp_path):

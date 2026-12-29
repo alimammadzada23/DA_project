@@ -8,6 +8,8 @@ from . import auto_analysis as analysis
 SAME_MEANING = ('batch', 'numeric', 'date', 'trim', 'nullify', 'nullify_many', 'number_format', 'boolean', 'deduplicate', 'fill_missing')
 CHANGES = {'trim': 'Remove spaces around values', 'nullify_many': 'Treat as empty', 'number_format': 'Turn into numbers', 'boolean': 'Use one spelling for yes and no', 'date': 'Turn into dates'}
 
+READABLE = {'NA-like markers and empty values become missing': 'these words mean there is no value', '%d': 'dd', '%m': 'mm', '%Y': 'yyyy', '%b': 'Mar', '%B': 'March', '%H': 'hh', '%M': 'mm', '%S': 'ss'}
+
 
 def suggest(workspace, table):
     """([{column, change, rows, why, step}], [[column, issue, rows, action]]): fixes, and cases a person must decide."""
@@ -25,9 +27,10 @@ def suggest(workspace, table):
                 step['markers'] = [r[0] for r in found['rows']][:20]
                 if step['markers'] in ([], ['']): continue       # blank text already counts as missing
                 change += ': ' + ', '.join(repr(m) for m in step['markers'])
+            for code, shown in READABLE.items(): why = why.replace(code, shown)
             fixes.append({'column': column, 'change': change, 'rows': rows, 'why': why, 'step': step})
         for name, f in facts.items():
-            if f['type'] == 'ambiguous_date': decisions.append([name, 'dates where day and month cannot be told apart', f['slash_dates'], 'choose the format below'])
+            if f['type'] == 'ambiguous_date': decisions.append([name, 'dates where day and month cannot be told apart', f['slash_dates'], 'choose the format in Check & clean'])
     return fixes, decisions
 
 
