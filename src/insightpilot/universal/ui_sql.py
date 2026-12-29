@@ -8,6 +8,7 @@ from ..datasets import quote as always_quote
 from ..platform_support import IN_BROWSER
 from . import visuals
 from .engine import frame_of
+from .palette import is_dark
 from .report import configuration, csv_export, excel_export, replay
 from .sql_lab import SQLLab, column_types
 
@@ -120,19 +121,23 @@ def html(text):
 
 def put(key, text, rerun=True):
     if not text: return
-    st.session_state[key] = text; st.session_state[key + '-epoch'] = st.session_state.get(key + '-epoch', 0) + 1
+    st.session_state.pop(key + '-draft', None); st.session_state[key] = text; st.session_state[key + '-epoch'] = st.session_state.get(key + '-epoch', 0) + 1
     if rerun: st.rerun()
 
 
 def editor(key):
     """Highlighted editor; the plain box is there for screen readers and for browsers that block components."""
-    epoch = str(st.session_state.get(key + '-epoch', 0)); plain = IN_BROWSER or st.session_state.get('sql-plain-mode', False)
+    # The draft outlives the editor, so leaving the page, switching editors or a redraw never loses typed text.
+    epoch = str(st.session_state.get(key + '-epoch', 0)); draft = key + '-draft'
+    start = st.session_state.get(key + '-ace-' + epoch) or st.session_state.get(draft, st.session_state[key]); plain = IN_BROWSER or st.session_state.get('sql-plain-mode', False)
     if plain:
-        with st.container(key='sql-box'): text = st.text_area('SQL query', value=st.session_state[key], height=230, key=key + '-plain-' + epoch)
+        st.session_state.setdefault(key + '-plain-' + epoch, start)
+        with st.container(key='sql-box'): text = st.text_area('SQL query', height=230, key=key + '-plain-' + epoch)
     else:
         from streamlit_ace import st_ace
-        text = st_ace(value=st.session_state[key], language='sql', theme='tomorrow_night', font_size=15, tab_size=2, wrap=True, min_lines=10, max_lines=26,
-                        auto_update=True, key=key + '-ace-' + epoch) or st.session_state[key]
+        text = st_ace(value=start, language='sql', theme='tomorrow_night' if is_dark() else 'tomorrow', font_size=15, tab_size=2, wrap=True, min_lines=10, max_lines=26,
+                        auto_update=True, key=key + '-ace-' + epoch)
+    st.session_state[draft] = text
     if not IN_BROWSER: st.toggle('Plain text box', key='sql-plain-mode', help='Use a simple text box instead of the coloured editor.')
     return text
 

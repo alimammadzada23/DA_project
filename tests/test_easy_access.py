@@ -163,6 +163,15 @@ def test_sql_page_runs_saves_and_creates_a_dataset(app, raw):
     assert 'By region' in workspace.saved_objects('query') and workspace.info('by_region')['rows'] == 4 and workspace.info('by_region')['source']['origin'] == 'synthetic'
 
 
+def test_typed_sql_survives_leaving_the_page_and_an_example_replaces_it(app):
+    app, _ = opened(app); page(app, 'SQL Lab'); box = lambda: next(t for t in app.text_area if t.label == 'SQL query')
+    app.toggle(key='sql-plain-mode').set_value(True).run(); mine = f'SELECT count(*) AS mine FROM {NAME}'
+    ok(box().set_value(mine).run()); page(app, 'Overview'); page(app, 'SQL Lab')
+    app.toggle(key='sql-plain-mode').set_value(True).run(); assert box().value == mine
+    picker = next(b for b in app.selectbox if b.label == 'Start from an example'); ok(picker.select_index(0).run())
+    assert box().value != mine and 'SELECT' in box().value.upper()
+
+
 # ---------------- pivot, filters, BI ----------------
 def test_pivot_totals_are_recomputed_from_rows(shop, raw):
     average = next(m for m in load_metrics(shop, NAME) if m.name == 'Average unit price')
