@@ -33,16 +33,16 @@ def concentration_view(engine, metric, scope, draw, evidence_view, preferred=Non
         shown=data.head(20)
         needed=result['groups_to_threshold']
         # Groups needed to reach the threshold are highlighted; the rest are muted.
-        colors=[visuals.TEAL if i<needed else '#3E5A74' for i in range(len(shown))]
+        colors=[visuals.MAIN if i<needed else visuals.SOFT for i in range(len(shown))]
         figure=go.Figure(go.Bar(x=labels[:20],y=shown.value.tolist(),name=metric.name,marker_color=colors,
             customdata=shown.share.tolist(),hovertemplate='<b>%{x}</b><br>%{y:,.4~g} '+metric.units+'<br>%{customdata:.1%} of the selected total<extra></extra>'))
         figure.add_trace(go.Scatter(x=labels[:20],y=shown.cumulative_share.tolist(),name='Cumulative share',
-            yaxis='y2',line={'color':'#afbbef','width':2},mode='lines+markers',hovertemplate='%{y:.1%}<extra>Cumulative share</extra>'))
+            yaxis='y2',line={'color':visuals.NEUTRAL,'width':2},mode='lines+markers',hovertemplate='%{y:.1%}<extra>Cumulative share</extra>'))
         visuals.style(figure,metric.name+' · concentration',dimension,metric.units)
         figure.update_layout(yaxis2={'overlaying':'y','side':'right','range':[0,1.05],'tickformat':'.0%','showgrid':False,'automargin':True},margin={'l':40,'r':65,'t':75,'b':80})
-        figure.add_shape(type='line',xref='paper',yref='y2',x0=0,x1=1,y0=threshold,y1=threshold,line={'dash':'dot','color':'#899bad'})
+        figure.add_shape(type='line',xref='paper',yref='y2',x0=0,x1=1,y0=threshold,y1=threshold,line={'dash':'dot','color':visuals.NEUTRAL})
         figure.add_annotation(xref='paper',yref='y2',x=1,y=threshold,xanchor='right',yanchor='bottom',showarrow=False,
-            text=f'{threshold:.0%} reached by {needed} of {count:,} groups',font={'size':11,'color':'#C9D4E5'})
+            text=f'{threshold:.0%} reached by {needed} of {count:,} groups',font={'size':11,'color':visuals.INK})
     draw(figure,'concentration-'+scope,result=result['evidence'])
     st.caption(result['limitations'])
     st.dataframe(data[['category','value','records','share','cumulative_share']],hide_index=True,width='stretch',

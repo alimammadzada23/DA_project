@@ -14,7 +14,7 @@ import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import advanced, assistant, visuals
+from . import advanced, assistant, palette, visuals
 from .context import AnalysisContext, coverage
 from .story import interpretation, label, format_value, calendar_grain
 from .engine import Engine, Filter, frame_of
@@ -40,7 +40,7 @@ def download(*args,**kwargs):
 
 def draw(figure,key,*,select=False,result=None):
     kwargs={'on_select':'rerun','selection_mode':('points','box')} if select else {}
-    event=st.plotly_chart(figure,width='stretch',key=key,theme=None,config={'displaylogo':False,
+    event=st.plotly_chart(palette.on_screen(figure),width='stretch',key=key,theme=None,config={'displaylogo':False,
         'toImageButtonOptions':{'format':'png','scale':2}},**kwargs)
     with st.popover('Save or export chart'):
         active=st.session_state.get('_active-analysis')
@@ -209,7 +209,7 @@ def explorer(engine,report,metric,scope):
         if len(numeric)<2: st.info('Two numeric fields are required.'); return
         x=st.selectbox('Horizontal field',numeric); y=st.selectbox('Vertical field',numeric,index=1)
         result=engine.scatter(x,y); data=frame_of(result)
-        fig=px.scatter(data,x='x',y='y',hover_data=['_row_id'],opacity=.6,color_discrete_sequence=[visuals.TEAL])
+        fig=px.scatter(data,x='x',y='y',hover_data=['_row_id'],opacity=.6,color_discrete_sequence=[visuals.MAIN])
         units=engine.info.get('semantics',{}).get('units',{}) if engine.info.get('semantics',{}).get('reviewed') else {}
         draw(visuals.style(fig,label(y)+' against '+label(x),x+' · '+(units.get(x) or 'units unconfirmed'),y+' · '+(units.get(y) or 'units unconfirmed')),'ux-scatter-'+scope,result=result)
         st.caption(str(result['method'])); evidence(result)
@@ -235,7 +235,7 @@ def explorer(engine,report,metric,scope):
             GROUP BY 1 ORDER BY n DESC LIMIT 15''')
         data=frame_of(result)
         fig=go.Figure(go.Box(q1=data.q1,median=data['median'],q3=data.q3,lowerfence=data.minimum,upperfence=data.maximum,
-            x=data.category.map(visuals.category_label),name=col,marker_color=visuals.TEAL))
+            x=data.category.map(visuals.category_label),name=col,marker_color=visuals.MAIN))
         unit=engine.info.get('semantics',{}).get('units',{}).get(col) if engine.info.get('semantics',{}).get('reviewed') else None
         draw(visuals.style(fig,label(col)+' distribution by '+label(group),group,col+' · '+(unit or 'units unconfirmed')),'ux-box-'+scope,result=result)
         st.caption('Full-data quartiles; whiskers show observed min/max, not Tukey fences. Top 15 groups by finite count.'); evidence(result)
@@ -249,7 +249,7 @@ def explorer(engine,report,metric,scope):
         data=frame_of(result)
         data['x']=data.x.map(lambda v:'Missing' if v is None else str(v)); data['y']=data.y.map(lambda v:'Missing' if v is None else str(v))
         pivot=data.pivot(index='y',columns='x',values='records').fillna(0)
-        heat=px.imshow(pivot,color_continuous_scale='Teal',labels={'color':'Records'},text_auto=',d' if pivot.size<=150 else False,aspect='auto')
+        heat=px.imshow(pivot,color_continuous_scale=visuals.SCALE,labels={'color':'Records'},text_auto=',d' if pivot.size<=150 else False,aspect='auto')
         heat.update_traces(hovertemplate=y+': %{y}<br>'+x+': %{x}<br>%{z:,} records<extra></extra>')
         draw(visuals.style(heat,'Where are recorded rows concentrated?',x,y),'ux-heat-'+scope,result=result)
         evidence(result)
@@ -322,7 +322,7 @@ def advanced_page(engine,report,metric,scope):
         data=result['data']; st.dataframe(data,hide_index=True,width='stretch')
         if method=='Monthly retention cohorts':
             pivot=data.pivot(index='cohort',columns='month_offset',values='retention')
-            draw(visuals.style(px.imshow(pivot,zmin=0,zmax=1,color_continuous_scale='Teal',labels={'color':'Retention'}),
+            draw(visuals.style(px.imshow(pivot,zmin=0,zmax=1,color_continuous_scale=visuals.SCALE,labels={'color':'Retention'}),
                                'Observed entity retention by cohort','Months since first observed activity','Cohort'),'ua-cohort-'+scope)
         elif method=='Monthly baseline forecast':
             fig=go.Figure()

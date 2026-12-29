@@ -89,13 +89,13 @@ def navigation(workspace,menu=None):
     if st.session_state['universal-page'] not in PAGES:st.session_state['universal-page']='Workspace Home'
     with (menu or st.sidebar).container(key='main-menu'):
         page=st.radio('Menu',PAGES,key='universal-page',format_func=menu_label,label_visibility='collapsed')
-    if st.session_state.get('_scrolled-page')!=page:
-        # Streamlit keeps the old scroll position, which would open the new page halfway down.
-        st.session_state['_scrolled-page']=page
+    # Streamlit keeps the old scroll position, which would open the new page halfway down. The script runs again only
+    # when its text changes, and it is always present: an element that comes and goes makes the browser rebuild the page below it.
+    with st.container(key='page-top'):
         st.html(f'<script>/* {page} */document.querySelector(\'[data-testid="stMain"]\')?.scrollTo(0,0)</script>',unsafe_allow_javascript=True)
     title,copy=PAGE_COPY[page];item=metadata(workspace)
     project='<span class="ip-tag">'+escape(item['name'])+'</span>' if item['status']=='named' else ''
-    st.markdown('<div class="ip-head"><h1>'+escape(title)+'</h1><p>'+escape(copy)+'</p>'+project+'</div>',unsafe_allow_html=True)
+    st.markdown('<div class="ip-head"><h1>'+escape(title)+'</h1>'+project+'<p>'+escape(copy)+'</p></div>',unsafe_allow_html=True)
     return page
 
 
@@ -119,6 +119,14 @@ START_TILES = [
 ]
 
 
+def tool_tiles(clickable=True):
+    for start in range(0,len(START_TILES),3):
+        for column,(page,title,text) in zip(st.columns(3),START_TILES[start:start+3]):
+            with column.container(border=True,height='stretch',key='tile-'+page.split()[0].lower()):
+                st.markdown(f'#### {MENU[page][0]} {title}');st.caption(text)
+                if clickable and st.button('Open '+title,key='home-open-'+page):go(page)
+
+
 def home(workspace,table=None,report=None):
     from .ui_setup import load_sample,quick_upload,setup_card
     from .ui_workspaces import request_transition,root_directory
@@ -128,28 +136,25 @@ def home(workspace,table=None,report=None):
         with st.container(border=True,key='start-card'):
             left,right=st.columns([1.6,1],gap='large')
             with left:
-                st.subheader('1 · Add your data')
+                st.subheader('Add your data')
                 quick_upload(workspace,'home-upload')
             with right:
                 st.subheader('No file at hand?')
                 st.write('Open an invented table of shop orders and try every page with it.')
                 if st.button('Try with sample data',type='primary',width='stretch',key='home-sample'):load_sample(workspace)
                 if st.button('More ways to add data',width='stretch',key='home-more-sources'):go('Data Hub')
-        steps=[('2 · Confirm the columns','InsightPilot suggests what is a date, a number or a group. You check it once.'),
-               ('3 · Look around','Open the dashboard, charts, pivot tables, SQL or BI Studio.'),
-               ('4 · Share','Save what matters and download a report.')]
-        for column,(title,text) in zip(st.columns(3),steps):
-            with column.container(border=True):st.markdown(f'**{title}**');st.caption(text)
+        steps=[('Add a file','Excel, CSV, Parquet or JSON. The original is never changed.'),
+               ('Check the columns','InsightPilot suggests what is a date, a number or a group. You confirm once.'),
+               ('Get answers','Open any tool below, then download a report to share.')]
+        st.markdown('<div class="ip-steps">'+''.join(f'<div><b>{title}</b>{text}</div>' for title,text in steps)+'</div>',unsafe_allow_html=True)
+        st.subheader('What you can do here')
+        tool_tiles(False)
     else:
         info=workspace.info(table) if table else next(iter(tables.values()))
         st.markdown(f'**{info["source"].get("filename",table)}** · {info["rows"]:,} rows · {len(info["columns"])} columns'+(f' · {len(tables)} datasets in this project' if len(tables)>1 else ''))
         if table and report and not info.get('semantics',{}).get('reviewed'):setup_card(workspace,table,report)
         st.subheader('What do you want to do?')
-        for start in range(0,len(START_TILES),3):
-            for column,(page,title,text) in zip(st.columns(3),START_TILES[start:start+3]):
-                with column.container(border=True,key='tile-'+page.split()[0].lower()):
-                    st.markdown(f'**{MENU[page][0]}\u2002{title}**');st.caption(text)
-                    if st.button('Open '+title,key='home-open-'+page,width='stretch'):go(page)
+        tool_tiles()
         with st.expander('Add another file'):quick_upload(workspace,'home-upload-more')
         objects=[]
         for kind,category in [('view','View'),('block','Chart or table'),('query','SQL query'),('layout','Document')]:
@@ -228,17 +233,17 @@ def quality_overview(report,info):
     c.metric('Columns ready to use',str(len(usable)),help='Numeric descriptions or category counts; not approval of business meanings.')
     with st.expander('How complete each column is',expanded=True):
         import plotly.graph_objects as go
-        from .visuals import style
+        from . import palette,visuals
         columns=sorted(report['columns'],key=lambda c:c['missing'],reverse=True)[:30]
         if len(report['columns'])>30:st.caption('Showing the 30 fields with the most missing values. The complete field catalog remains available below.')
         rates=[(1-c['missing']/rows)*100 if rows else 0 for c in columns]
         figure=go.Figure(go.Bar(x=rates,y=[c['column'] for c in columns],orientation='h',
-            marker_color=['#67e0cd' if x==100 else '#f1bc73' for x in rates],
+            marker_color=[visuals.MAIN if x==100 else visuals.WARNING for x in rates],
             hovertemplate='%{y}<br>%{x:.1f}% nonmissing<extra></extra>'))
-        style(figure,'Completeness by field','Nonmissing cells (%)',None)
+        visuals.style(figure,'Completeness by field','Nonmissing cells (%)',None)
         figure.update_xaxes(range=[0,100],ticksuffix='%')
         figure.update_layout(height=min(850,max(260,len(columns)*25+100)))
-        st.plotly_chart(figure,width='stretch',theme=None,key='quality-completeness')
+        st.plotly_chart(palette.on_screen(figure),width='stretch',theme=None,key='quality-completeness')
         st.caption('Empty cells count as missing. A filled cell can still be wrong.')
     tabs=st.tabs([f'Look at these · {len(review)}',f'Worth knowing · {len(optional)}',f'Ready to use · {len(usable)}'])
     for tab,items,empty in zip(tabs,[review,optional,usable],['No signals of these parsing/missingness issues. Source accuracy still needs review.','No additional suggestions from these checks.','Review conversions or field roles to enable further calculations.']):
@@ -306,7 +311,7 @@ def explore_guidance(engine,report):
     if categories:recommendations.append(('Understand concentration','Composition & Pareto','Shares and cumulative contribution with a full selected denominator.',{}))
     cols=st.columns(len(recommendations[:4]))
     for col,(title,target,reason,presets) in zip(cols,recommendations[:4]):
-        with col.container(border=True):
+        with col.container(border=True,height='stretch',key='card-'+target.split()[0].lower()):
             st.write('**'+title+'**');st.caption(reason)
             if st.button('Open '+target,key='ux-recommend-'+target,width='stretch'):
                 st.session_state.update(presets);st.session_state['explore-chart-type']=target;st.rerun()

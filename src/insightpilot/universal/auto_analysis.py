@@ -674,7 +674,7 @@ def target_overview(a, spec, output):
         if minority_rows < cfg.minority_rows_minimum:
             output['warnings'].append(f'Small minority class: {minority_rows:,} rows, below {cfg.minority_rows_minimum}. Estimates for it are uncertain.')
         fig = go.Figure(go.Bar(x=[visuals.category_label(c) for c, _, _ in rows], y=[n for _, n, _ in rows],
-                               text=[f'{n:,} · {share:.1%}' for _, n, share in rows], textposition='outside', marker_color=visuals.TEAL))
+                               text=[f'{n:,} · {share:.1%}' for _, n, share in rows], textposition='outside', marker_color=visuals.MAIN))
         items.append(figure('target-classes-chart', 'Rows per target class', visuals.style(fig, 'Rows per target class', spec.column, 'Rows'),
                             evidence=a.evidence('Count per class', result)))
         a.results['target-classes-chart'] = result
@@ -691,7 +691,7 @@ def target_overview(a, spec, output):
                             evidence=a.evidence('Equal-width histogram (Engine.distribution)', histogram)))
         a.results['target-histogram'] = histogram
         fig = go.Figure(go.Box(q1=[values[3]], median=[values[4]], q3=[values[5]], lowerfence=[values[2]], upperfence=[values[6]],
-                               x=[spec.column], marker_color=visuals.TEAL, name=spec.column))
+                               x=[spec.column], marker_color=visuals.MAIN, name=spec.column))
         items.append(figure('target-box', 'Target box plot', visuals.style(fig, f'{spec.column}: quartiles, minimum and maximum', None, spec.column),
                             evidence=a.evidence('Full-column quartiles', result)))
         a.results['target-box'] = result
@@ -832,7 +832,7 @@ def note_other(other):
 
 
 def heatmap(pivot, title, x, y):
-    fig = px.imshow(pivot, color_continuous_scale='Teal', labels={'color': 'Rows'}, text_auto=',d' if pivot.size <= 150 else False, aspect='auto')
+    fig = px.imshow(pivot, color_continuous_scale=visuals.SCALE, labels={'color': 'Rows'}, text_auto=',d' if pivot.size <= 150 else False, aspect='auto')
     fig.update_traces(hovertemplate=y + ': %{y}<br>' + x + ': %{x}<br>%{z:,} rows<extra></extra>')
     return visuals.style(fig, title, x, y)
 
@@ -869,11 +869,11 @@ def categorical_binary(a, spec, name, output):
     pivot = pd.DataFrame({str(spec.positive): [r[2] for r in table_rows], negative: [r[3] for r in table_rows]}, index=labels)
     items.append(figure(item_id(name, 'heatmap'), f'{name} × {spec.column}: rows', heatmap(pivot, f'{name} × {spec.column}: rows', spec.column, name), evidence=evidence))
     ordered = sorted(table_rows, key=lambda r: (-r[4], r[0]))
-    bars = go.Figure(go.Bar(y=[r[0] for r in ordered], x=[r[4] for r in ordered], orientation='h', marker_color=visuals.TEAL,
+    bars = go.Figure(go.Bar(y=[r[0] for r in ordered], x=[r[4] for r in ordered], orientation='h', marker_color=visuals.MAIN,
                             error_x={'type': 'data', 'symmetric': False, 'array': [r[6] - r[4] for r in ordered],
                                      'arrayminus': [r[4] - r[5] for r in ordered], 'color': visuals.MUTED},
                             text=[f'{r[4]:.1%} of {r[1]:,}' for r in ordered], textposition='outside', cliponaxis=False))
-    bars.add_vline(x=overall, line_dash='dot', line_color=visuals.AMBER, annotation_text=f'overall {overall:.1%}')
+    bars.add_vline(x=overall, line_dash='dot', line_color=visuals.REFERENCE, annotation_text=f'overall {overall:.1%}')
     bars.update_xaxes(tickformat='.0%'); bars.update_yaxes(autorange='reversed')
     items.append(figure(item_id(name, 'rate'), f'{name}: positive rate', visuals.style(bars, f'{name}: share of rows with {spec.column} = {spec.positive}',
                         'Positive rate', name), evidence=evidence))
@@ -943,7 +943,7 @@ SUMMARY_COLUMNS = [('Rows', 'count'), ('n', 'count'), ('Missing', 'count'), ('Mi
 
 def box(rows, title, x, y):
     fig = go.Figure(go.Box(q1=[r[5] for r in rows], median=[r[6] for r in rows], q3=[r[7] for r in rows], lowerfence=[r[4] for r in rows],
-                           upperfence=[r[8] for r in rows], x=[visuals.category_label(r[0]) for r in rows], marker_color=visuals.TEAL, name=y))
+                           upperfence=[r[8] for r in rows], x=[visuals.category_label(r[0]) for r in rows], marker_color=visuals.MAIN, name=y))
     return visuals.style(fig, title, x, y)
 
 
@@ -1021,10 +1021,10 @@ def numeric_binary(a, spec, name, output):
                    bin_rows, evidence=evidence, note=rate_note(overall) + ' Rows with tied values can fall into adjacent bins; ties are ordered by _row_id.'),
              figure(item_id(name, 'box'), f'{name} by {spec.column}', box(rows, f'{name} by {spec.column}', spec.column, name), evidence=evidence)]
     line = go.Figure(go.Scatter(x=[f'{r[0]}: {visuals.compact(r[1])}–{visuals.compact(r[2])}' for r in bin_rows], y=[r[5] for r in bin_rows],
-                                mode='lines+markers', line={'color': visuals.TEAL}, text=[f'{r[5]:.1%} of {r[3]:,}' for r in bin_rows],
+                                mode='lines+markers', line={'color': visuals.MAIN}, text=[f'{r[5]:.1%} of {r[3]:,}' for r in bin_rows],
                                 error_y={'type': 'data', 'symmetric': False, 'array': [r[7] - r[5] for r in bin_rows],
                                          'arrayminus': [r[5] - r[6] for r in bin_rows], 'color': visuals.MUTED}))
-    line.add_hline(y=overall, line_dash='dot', line_color=visuals.AMBER, annotation_text=f'overall {overall:.1%}')
+    line.add_hline(y=overall, line_dash='dot', line_color=visuals.REFERENCE, annotation_text=f'overall {overall:.1%}')
     line.update_yaxes(tickformat='.0%')
     items.append(figure(item_id(name, 'bins-chart'), f'{name}: positive rate by bin', visuals.style(line, f'{name}: positive rate by equal-count bin',
                         name, 'Positive rate'), evidence=evidence))
@@ -1103,7 +1103,7 @@ def numeric_numeric(a, spec, name, output):
         if share is not None and p_value is not None and share < DEFAULT_CONFIG.monotone_share_minimum and p_value < 0.01 and eta2 >= 0.01:
             flag_nonlinear(output, items, name, share, f'mean {spec.column} across bins ranges from {min(r[5] for r in bins_):,.4g} to {max(r[5] for r in bins_):,.4g}')
     points = frame_of(sample)
-    fig = go.Figure(go.Scattergl(x=points.x, y=points.y, mode='markers', marker={'color': visuals.TEAL, 'size': 5, 'opacity': .55}))
+    fig = go.Figure(go.Scattergl(x=points.x, y=points.y, mode='markers', marker={'color': visuals.MAIN, 'size': 5, 'opacity': .55}))
     title = f'{name} and {spec.column}' + (f' ({len(points):,} of {total:,} rows, seed {SETTINGS["sample_seed"]})' if total > len(points) else '')
     items.append(figure(item_id(name, 'scatter'), title, visuals.style(fig, title, name, spec.column), evidence=evidence))
     a.results[item_id(name, 'scatter')] = sample
@@ -1147,7 +1147,7 @@ def date_versus_target(a, spec, name, *, title_prefix=None, suffix=''):
         flags = completeness([r[0] for r in result['rows']], grain, first, last)
         rows = [[p, n, pos, pos / n, flag] for (p, n, pos), flag in zip(result['rows'], flags)]
         columns = [('Period', 'text'), ('Rows', 'count'), ('Positives', 'count'), ('Positive rate', 'percent'), ('Flags', 'text')]
-        trace = go.Scatter(x=[r[0] for r in rows], y=[r[3] for r in rows], mode='lines+markers', line={'color': visuals.TEAL}); y_title = 'Positive rate'
+        trace = go.Scatter(x=[r[0] for r in rows], y=[r[3] for r in rows], mode='lines+markers', line={'color': visuals.MAIN}); y_title = 'Positive rate'
     elif spec.kind == 'multiclass':
         result = a.run(f'SELECT {d} AS period,{spec.label} AS class,count(*) AS n FROM selected WHERE {where} GROUP BY 1,2 ORDER BY 1,2',
                        f'Class shares per {grain} of {name}')
@@ -1163,13 +1163,13 @@ def date_versus_target(a, spec, name, *, title_prefix=None, suffix=''):
         flags = completeness([r[0] for r in result['rows']], grain, first, last)
         rows = [[p, n, m, flag] for (p, n, m), flag in zip(result['rows'], flags)]
         columns = [('Period', 'text'), ('Rows', 'count'), (f'Median {spec.column}', 'number'), ('Flags', 'text')]
-        trace = go.Scatter(x=[r[0] for r in rows], y=[r[2] for r in rows], mode='lines+markers', line={'color': visuals.TEAL}); y_title = f'Median {spec.column}'
+        trace = go.Scatter(x=[r[0] for r in rows], y=[r[2] for r in rows], mode='lines+markers', line={'color': visuals.MAIN}); y_title = f'Median {spec.column}'
     else:
         result = a.run(f'SELECT {d} AS period,count(*) AS n FROM selected WHERE {where} GROUP BY 1 ORDER BY 1', f'Rows per {grain} of {name}')
         flags = completeness([r[0] for r in result['rows']], grain, first, last)
         rows = [[p, n, flag] for (p, n), flag in zip(result['rows'], flags)]
         columns = [('Period', 'text'), ('Rows', 'count'), ('Flags', 'text')]
-        trace = go.Scatter(x=[r[0] for r in rows], y=[r[1] for r in rows], mode='lines+markers', line={'color': visuals.TEAL}); y_title = 'Rows'
+        trace = go.Scatter(x=[r[0] for r in rows], y=[r[1] for r in rows], mode='lines+markers', line={'color': visuals.MAIN}); y_title = 'Rows'
     evidence = a.evidence(f'Grouped by {grain} (chosen from a {(last - first).days:,}-day range); first and last periods checked for completeness', span, result)
     prefix = title_prefix or name
     items = [table(item_id(name, 'periods' + suffix), f'{prefix} per {grain}', columns, rows, evidence=evidence)]
@@ -1191,7 +1191,7 @@ def describe_field(a, name, kind, output):
         total = sum(n for _, n in result['rows'])
         rows = [[category_label(c, other), n, n / total] for c, n in sorted(result['rows'], key=lambda r: category_order(r[0], r[1]))]
         evidence = a.evidence('Count per category', top, result)
-        fig = go.Figure(go.Bar(y=[r[0] for r in rows], x=[r[1] for r in rows], orientation='h', marker_color=visuals.TEAL,
+        fig = go.Figure(go.Bar(y=[r[0] for r in rows], x=[r[1] for r in rows], orientation='h', marker_color=visuals.MAIN,
                                text=[f'{r[1]:,} · {r[2]:.1%}' for r in rows], textposition='outside', cliponaxis=False))
         fig.update_yaxes(autorange='reversed')
         a.results[item_id(name, 'counts-chart')] = result
@@ -1347,8 +1347,8 @@ def multivariate_stage(a, spec, facts, time_axis, output, state):
             items.append(table('multivariate-vif', f'Fields left out of the adjusted model (VIF above {cfg.vif_maximum:g})', [('Field', 'text'), ('VIF', 'number')],
                                result.dropped_vif, evidence=evidence))
         for name, curve in result.ale.items():
-            fig = go.Figure(go.Scatter(x=curve['upper_edges'], y=curve['ale'], mode='lines+markers', line={'color': visuals.TEAL}))
-            fig.add_hline(y=0, line_dash='dot', line_color=visuals.AMBER)
+            fig = go.Figure(go.Scatter(x=curve['upper_edges'], y=curve['ale'], mode='lines+markers', line={'color': visuals.MAIN}))
+            fig.add_hline(y=0, line_dash='dot', line_color=visuals.REFERENCE)
             label = 'probability' if spec.kind == 'binary' else spec.column
             items.append(figure(item_id(name, 'ale'), f'{name}: accumulated local effect', visuals.style(fig, f'{name}: accumulated local effect on predicted {label}',
                                 name, f'Effect on predicted {label}'), evidence=evidence))
@@ -1555,7 +1555,7 @@ def relationships_stage(a, spec, facts, time_axis, output, state):
                    ('Value', 'effect'), ('95% CI low', 'effect'), ('95% CI high', 'effect'), ('n', 'count')], ordered, evidence=evidence,
                    note="Intervals: Fisher z with the Bonett–Wright standard error for Spearman ρ; inversion of the noncentral χ² (Cramér's V, "
                         'for the uncorrected V) and noncentral F (η). They describe sampling uncertainty only.')]
-    fig = px.imshow(matrix.abs(), color_continuous_scale='Teal', zmin=0, zmax=1, text_auto='.2f', aspect='auto')
+    fig = px.imshow(matrix.abs(), color_continuous_scale=visuals.SCALE, zmin=0, zmax=1, text_auto='.2f', aspect='auto')
     items.append(figure('relationships-heatmap', 'Associations between fields', visuals.style(fig, 'Associations between fields (absolute values)'), evidence=evidence))
     for first, second, measure, value, *_ in ordered[:SETTINGS['relationship_pairs_shown']]:
         items += pair_detail(a, first, second, kinds, output)
@@ -1595,7 +1595,7 @@ def pair_detail(a, first, second, kinds, output):
         sample, total = scatter_sample(a, x, y, f'{title} points', output, title)
         points = frame_of(sample)
         label = title + (f' ({len(points):,} of {total:,} rows, seed {SETTINGS["sample_seed"]})' if total > len(points) else '')
-        fig = go.Figure(go.Scattergl(x=points.x, y=points.y, mode='markers', marker={'color': visuals.TEAL, 'size': 5, 'opacity': .55}))
+        fig = go.Figure(go.Scattergl(x=points.x, y=points.y, mode='markers', marker={'color': visuals.MAIN, 'size': 5, 'opacity': .55}))
         key = item_id(f'{first}-{second}', 'pair-scatter'); a.results[key] = sample
         return [figure(key, label, visuals.style(fig, label, first, second), evidence=a.evidence('Deterministic sample of complete pairs', sample))]
     if kind == ('categorical', 'categorical'):
@@ -1790,7 +1790,7 @@ def unsupervised_stage(a, facts, time_axis, output, state):
                 ('Standardised difference', 'number')], [[f'Cluster {c}', f, d, v] for c, f, d, v in result.profiles], evidence=evidence,
                 note='The three fields with the largest standardised differences from the other rows; numbers: difference in means over the overall sd; '
                      'categories: difference in the share of the most different level over √(p(1 − p)).'))
-            fig = go.Figure(go.Bar(y=[f'Cluster {c}' for c, *_ in result.sizes], x=[n for _, n, _ in result.sizes], orientation='h', marker_color=visuals.TEAL))
+            fig = go.Figure(go.Bar(y=[f'Cluster {c}' for c, *_ in result.sizes], x=[n for _, n, _ in result.sizes], orientation='h', marker_color=visuals.MAIN))
             fig.update_yaxes(autorange='reversed')
             items.append(figure('clusters-chart', 'Rows per cluster', visuals.style(fig, 'Rows per cluster', 'Rows', None), evidence=evidence))
         else:
@@ -1956,7 +1956,7 @@ def time_stage(a, spec, facts, time_axis, output, state):
 
 
 def series_chart(s, values, errors, labels, unit):
-    color = visuals.TEAL
+    color = visuals.MAIN
     trace = go.Scatter(x=labels, y=values, mode='lines+markers', name=s.name, line={'color': color})
     if errors:
         trace.error_y = {'type': 'data', 'symmetric': False, 'array': [e[1] for e in errors], 'arrayminus': [e[0] for e in errors]}
@@ -1965,9 +1965,9 @@ def series_chart(s, values, errors, labels, unit):
         lo = s.used[0]; hi = s.used[-1]
         xs = labels[lo:hi + 1]
         fig.add_trace(go.Scatter(x=xs, y=[s.trend['intercept'] + s.trend['slope'] * i for i in range(len(xs))], mode='lines', name='Theil–Sen trend',
-                                 line={'dash': 'dash', 'color': visuals.AMBER}))
+                                 line={'dash': 'dash', 'color': visuals.REFERENCE}))
     for b in s.breaks:
-        fig.add_shape(type='line', x0=b['label'], x1=b['label'], y0=0, y1=1, yref='paper', line={'dash': 'dot', 'color': visuals.AMBER})
+        fig.add_shape(type='line', x0=b['label'], x1=b['label'], y0=0, y1=1, yref='paper', line={'dash': 'dot', 'color': visuals.REFERENCE})
     if unit == 'rate': fig.update_yaxes(tickformat='.0%')
     return visuals.style(fig, s.name, None, s.name)
 

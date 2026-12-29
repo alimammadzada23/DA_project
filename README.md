@@ -30,6 +30,8 @@ It opens CSV, Excel, Parquet and JSON files.
 3. Explore with the menu on the left.
 4. Press **Save Project** to keep your work. Nothing is saved until you do.
 
+Light or dark mode follows your device. To switch, open the ⋮ menu at the top right.
+
 ## On your own computer
 
 Install it if you have files over about 100 MB, want to connect databases, or want the AI analyst, which runs on your computer through [Ollama](https://ollama.com). You need [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/):

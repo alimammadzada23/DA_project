@@ -5,11 +5,15 @@ import plotly.express as px
 import plotly.graph_objects as go
 import pandas as pd
 
+from . import palette
 from .engine import frame_of
 
-TEAL='#67E0CD'
-COLORS=['#61D5C5','#8EBAFF','#F1BC73','#DCA8EF','#EF8E9A','#A4C897']
-INK='#E3EAF5';MUTED='#94A5BD';GRID='#223340';BACKGROUND='#0f1b2b';NEGATIVE='#EF8E9A';AMBER='#F1BC73';BLUE='#8EBAFF'
+COLORS=palette.SERIES
+MAIN=COLORS[0];REFERENCE=COLORS[1];WARNING=COLORS[3];NEGATIVE=COLORS[7]
+INK=palette.TOKENS['ink'];MUTED=palette.TOKENS['muted'];GRID=palette.TOKENS['grid'];BACKGROUND=palette.TOKENS['surface']
+AXIS=palette.TOKENS['axis'];SOFT=palette.TOKENS['soft'];NEUTRAL=palette.TOKENS['neutral'];HOVER=palette.TOKENS['hover']
+SCALE=palette.SEQUENTIAL
+FONT='system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'
 
 
 def category_label(value):
@@ -41,14 +45,16 @@ def subtitle(fig,text):
 
 
 def style(fig,title,x=None,y=None):
-    fig.update_layout(template='plotly_dark',paper_bgcolor=BACKGROUND,plot_bgcolor=BACKGROUND,
-        font={'family':'Inter, ui-sans-serif, sans-serif','size':13,'color':INK},
-        title={'text':title,'font':{'size':18},'x':0.012,'xanchor':'left','y':0.97,'yanchor':'top'},
+    fig.update_layout(template='plotly_white',paper_bgcolor=BACKGROUND,plot_bgcolor=BACKGROUND,
+        font={'family':FONT,'size':13,'color':INK},
+        title={'text':title,'font':{'size':17,'weight':600},'x':0,'xref':'container','xanchor':'left','pad':{'l':18,'t':16},'y':1,'yanchor':'top'},
         margin={'l':24,'r':24,'t':78,'b':50},height=430,separators='.,',
         colorway=COLORS,legend={'orientation':'h','yanchor':'bottom','y':1.02,'xanchor':'right','x':1,'font':{'size':12,'color':MUTED}},
-        hoverlabel={'namelength':-1,'bgcolor':'#16263a','bordercolor':'#2c4256','font':{'color':INK}})
-    fig.update_xaxes(title=x,gridcolor=GRID,zeroline=False,linecolor='#2c4256',tickfont={'color':MUTED},automargin=True)
-    fig.update_yaxes(title=y,gridcolor=GRID,zeroline=False,linecolor='#2c4256',tickfont={'color':MUTED},automargin=True)
+        hoverlabel={'namelength':-1,'bgcolor':HOVER,'bordercolor':AXIS,'font':{'color':INK,'family':FONT}},barcornerradius=4)
+    fig.update_xaxes(title={'text':x,'font':{'size':12,'color':MUTED}},gridcolor=GRID,zeroline=False,linecolor=AXIS,tickfont={'color':MUTED},automargin=True)
+    fig.update_yaxes(title={'text':y,'font':{'size':12,'color':MUTED}},gridcolor=GRID,zeroline=False,linecolor=AXIS,tickfont={'color':MUTED},automargin=True)
+    # Shares are read outside the ring, always level, and slices keep a thin gap.
+    fig.update_traces(selector={'type':'pie'},textposition='outside',texttemplate='%{percent:.1%}',domain={'x':[.04,.9],'y':[.06,.94]},textfont={'color':INK,'size':12},marker_line={'color':BACKGROUND,'width':2})
     return fig
 
 
@@ -60,7 +66,7 @@ def ranked(result,title,unit,scope=''):
     values=[r[columns.index('value')] for r in result['rows']]
     records=[r[columns.index('records')] for r in result['rows']] if 'records' in columns else [None]*len(values)
     display=[category_label(v) for v in categories]
-    colors=[NEGATIVE if isinstance(v,(int,float)) and v<0 else TEAL for v in values]
+    colors=[NEGATIVE if isinstance(v,(int,float)) and v<0 else MAIN for v in values]
     fig=go.Figure(go.Bar(x=values,y=display,orientation='h',marker={'color':colors},
         customdata=[[value,scope] for value in categories],
         text=[compact(v) for v in values],textposition='outside',cliponaxis=False,textfont={'color':MUTED,'size':12},
@@ -68,8 +74,10 @@ def ranked(result,title,unit,scope=''):
         hovertemplate='<b>%{y}</b><br>%{x:,.4~g} '+unit+'<br>%{hovertext}<extra></extra>'))
     fig.update_yaxes(categoryorder='total ascending',tickfont={'size':12,'color':INK})
     fig=style(fig,title,unit,None)
-    fig.update_xaxes(rangemode='tozero')
-    fig.update_layout(height=min(850,max(430,len(categories)*26+120)),bargap=.28,margin={'r':56})
+    # Every bar carries its value, so the number axis and its grid would only repeat it.
+    fig.update_xaxes(rangemode='tozero',showgrid=False,showticklabels=False,showline=False)
+    fig.update_yaxes(showgrid=False,showline=False)
+    fig.update_layout(height=min(850,max(430,len(categories)*26+120)),bargap=.34,margin={'r':56})
     if scope: fig.update_layout(dragmode='select',selectionrevision=scope)
     return fig
 
@@ -101,7 +109,7 @@ def trend(result,title,unit):
     records=data.get('records',pd.Series([None]*len(data)))
     symbols=['circle-open' if p in partial else 'circle' for p in periods]
     fig=go.Figure(go.Scatter(x=periods,y=values,mode='lines+markers',name='Observed',connectgaps=False,
-        line={'color':TEAL,'width':2.4},marker={'color':TEAL,'size':7,'symbol':symbols,'line':{'width':2,'color':TEAL}},
+        line={'color':MAIN,'width':2.4},marker={'color':MAIN,'size':[8 if p in partial else 6 for p in periods],'symbol':symbols,'line':{'width':[2 if p in partial else 0 for p in periods],'color':MAIN}},
         hovertext=['Missing period · not zero-filled' if pd.isna(v) else ('' if pd.isna(n) else f'{int(n):,} source rows')+(' · edge period may be incomplete' if p in partial else '') for p,v,n in zip(periods,values,records)],
         hovertemplate='<b>%{x|%d %b %Y}</b><br>%{y:,.4~g} '+unit+'<br>%{hovertext}<extra></extra>'))
     numeric=pd.to_numeric(values,errors='coerce')
@@ -110,18 +118,19 @@ def trend(result,title,unit):
         # Visual guide only: a window never spans a missing period, so gaps are not bridged.
         average=numeric.rolling(3,min_periods=3).mean()
         fig.add_trace(go.Scatter(x=periods,y=average,mode='lines',name='3-period moving average',connectgaps=False,
-            line={'color':BLUE,'width':1.6,'dash':'dot'},hovertemplate='%{y:,.4~g} '+unit+'<extra>3-period moving average</extra>'))
+            line={'color':NEUTRAL,'width':1.6,'dash':'dot'},hovertemplate='%{y:,.4~g} '+unit+'<extra>3-period moving average</extra>'))
     complete=numeric.copy()
     for p in partial:complete[periods==p]=float('nan')
     if complete.notna().sum()>=3 and complete.max()!=complete.min():
         for position,label,shift in ((complete.idxmax(),'Peak',-18),(complete.idxmin(),'Low',18)):
             fig.add_annotation(x=periods.iloc[position],y=numeric.iloc[position],text=label+' '+compact(numeric.iloc[position]),
-                showarrow=False,yshift=-shift,font={'size':11,'color':INK},bgcolor='rgba(15,27,43,.75)')
+                showarrow=False,yshift=-shift,font={'size':11,'color':INK},bgcolor='rgba(255,255,255,.8)')
     fig=style(fig,title,'Period · '+grain,unit)
     notes=[]
     if partial:notes.append('Hollow markers: edge periods whose observed dates do not cover the whole '+grain)
     if numeric.isna().any() and len(numeric):notes.append(f'{int(numeric.isna().sum())} missing period(s) shown as gaps')
     if notes:subtitle(fig,' · '.join(notes))
+    fig.update_xaxes(showgrid=False)
     fig.update_layout(hovermode='x unified' if observed>=6 else 'closest',margin={'b':86,'r':48},
                       legend={'orientation':'h','yanchor':'top','y':-0.2,'xanchor':'left','x':0})
     return fig
@@ -151,7 +160,7 @@ def histogram(result,title,summary=None):
             widths.append(width*.18);offsets.append(-width*.09);labels.append(f'Exactly the maximum {start:,.6g}')
         else:
             widths.append(width);offsets.append(0);labels.append(f'[{start:,.6g}, {start+width:,.6g})')
-    fig=go.Figure(go.Bar(x=starts,y=counts,width=widths,offset=offsets,name='Rows per bin',marker={'color':TEAL,'line':{'color':BACKGROUND,'width':1}},
+    fig=go.Figure(go.Bar(x=starts,y=counts,width=widths,offset=offsets,name='Rows per bin',marker={'color':MAIN,'line':{'color':BACKGROUND,'width':1}},
         hovertext=[f'{label}<br>{count:,} rows · {count/total:.1%} of finite values' for label,count in zip(labels,counts)],
         hovertemplate='%{hovertext}<extra></extra>'))
     fig=style(fig,title,'Value · '+units,'Finite source rows')
@@ -160,12 +169,12 @@ def histogram(result,title,summary=None):
         stats=dict(zip(summary['columns'],summary['rows'][0])) if summary.get('rows') else {}
         q1,median,q3,mean=(stats.get(k) for k in ('q1','median','q3','mean'))
         if all(isinstance(v,(int,float)) and math.isfinite(v) for v in (q1,q3)) and q3>q1:
-            fig.add_vrect(x0=q1,x1=q3,fillcolor=AMBER,opacity=.08,line_width=0,layer='below')
-        for value,label,color,dash,anchor in ((median,'Median','#F1BC73','solid','right'),(mean,'Mean','#8EBAFF','dash','left')):
+            fig.add_vrect(x0=q1,x1=q3,fillcolor=NEUTRAL,opacity=.12,line_width=0,layer='below')
+        for value,label,color,dash,anchor in ((median,'Median',REFERENCE,'solid','right'),(mean,'Mean',INK,'dash','left')):
             if isinstance(value,(int,float)) and math.isfinite(value):
                 fig.add_vline(x=value,line={'color':color,'width':2,'dash':dash})
                 fig.add_annotation(x=value,y=1,yref='paper',text=label+' '+compact(value),showarrow=False,
-                                   xanchor='left' if anchor=='left' else 'right',xshift=4 if anchor=='left' else -4,yanchor='top',font={'size':11,'color':color})
+                                   xanchor='left' if anchor=='left' else 'right',xshift=4 if anchor=='left' else -4,yanchor='top',font={'size':11,'color':INK},bgcolor='rgba(255,255,255,.8)')
         if stats.get('valid'):subtitle(fig,f"{int(stats['valid']):,} finite values · shaded band = middle 50% (Q1–Q3), full-data quantiles")
     return fig
 
@@ -187,14 +196,14 @@ def contribution(result,title,unit):
         fig=go.Figure(go.Waterfall(x=x,y=y,measure=measure,hovertext=hover,
             text=[compact(v) if m!='relative' else ('+' if v>0 else '')+compact(v) for v,m in zip(y,measure)],textposition='outside',cliponaxis=False,
             hovertemplate='<b>%{x}</b><br>%{y:,.4~g} '+unit+'<br>%{hovertext}<extra></extra>',
-            increasing={'marker':{'color':TEAL}},decreasing={'marker':{'color':NEGATIVE}},totals={'marker':{'color':'#4F6D8F'}},
+            increasing={'marker':{'color':MAIN}},decreasing={'marker':{'color':NEGATIVE}},totals={'marker':{'color':NEUTRAL}},
             connector={'line':{'color':MUTED,'dash':'dot'}}))
         fig=style(fig,title+(' · largest 20 segments' if len(full)>20 else ''),'Segment',unit)
         change=later-earlier
         subtitle(fig,f'Net change {"+" if change>0 else ""}{compact(change)} {unit}'+(f' ({change/abs(earlier):+.1%})' if earlier else '')+' · bars reconcile the earlier total to the later total; contributions are not causes')
         return fig
     fig=go.Figure(go.Waterfall(x=labels,y=changes,measure=['relative']*len(data),
-        increasing={'marker':{'color':TEAL}},decreasing={'marker':{'color':NEGATIVE}},connector={'line':{'color':MUTED}}))
+        increasing={'marker':{'color':MAIN}},decreasing={'marker':{'color':NEGATIVE}},connector={'line':{'color':MUTED}}))
     return style(fig,title+' · largest 20 segments','Segment',unit+' change')
 
 

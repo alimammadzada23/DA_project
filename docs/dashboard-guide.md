@@ -18,7 +18,7 @@ uv run --frozen streamlit run app.py --server.port 8501 --server.headless false
 
 Install `uv` using its official installer, or `brew install uv` if you use Homebrew. On your Mac the final command opens its browser; otherwise use the Local URL printed in that same Mac terminal. Keep Terminal running and stop with Ctrl+C. If the port is occupied, use `--server.port 8502`. These commands launch locally; the cloud workspace does not expose a supported public preview. Native Apple Silicon execution has not been observed here; Linux installation, browser interaction and tests are verified.
 
-The dark theme is tracked in `.streamlit/config.toml`. Restart the server after pulling changes so it loads the updated presentation modules and theme. Plotly is included in the frozen dependency lock.
+The light and dark themes are tracked in `.streamlit/config.toml`; the page style is in `src/insightpilot/presentation.py` and the chart colours are in `src/insightpilot/universal/palette.py`. Restart the server after pulling changes so it loads the updated presentation modules and theme. Plotly is included in the frozen dependency lock.
 
 ## Choose data explicitly
 

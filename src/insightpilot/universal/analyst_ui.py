@@ -10,7 +10,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import assistant,visuals
+from . import assistant,palette,visuals
 from .analyst_execute import figures
 from .analyst_session import Conversation,analyze_question,approve_pending,context_signature,save_answer,replay_answer,assert_current
 from .analyst_plan import PlanError
@@ -106,7 +106,7 @@ def render_result(response,entry_id,workspace,*,question=None):
                 display_names[prefix+str(i)]=title+' · '+label
     st.dataframe(frame_of(primary).rename(columns=display_names),hide_index=True,width='stretch')
     for index,serialized in enumerate(response.get('figures',[])):
-        fig=go.Figure(json.loads(serialized));st.plotly_chart(fig,width='stretch',theme=None,key=f'ai-figure-{entry_id}-{index}',config={'displaylogo':False})
+        fig=go.Figure(json.loads(serialized));st.plotly_chart(palette.on_screen(fig),width='stretch',theme=None,key=f'ai-figure-{entry_id}-{index}',config={'displaylogo':False})
         with st.expander('Chart data and export · '+str(index+1)):
             data=safe_spreadsheet_frame(visuals.plotted_data(fig))
             st.download_button('Plotted values CSV',data.to_csv(index=False),file_name='analyst-chart.csv',key=f'ai-chart-csv-{entry_id}-{index}',on_click='ignore')

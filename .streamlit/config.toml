@@ -1,12 +1,43 @@
+# Light and dark mode follow the device. Anyone can switch in the ⋮ menu at the top right.
 [theme]
-base = "dark"
-primaryColor = "#61D5C5"
-backgroundColor = "#0B1220"
-secondaryBackgroundColor = "#152238"
-textColor = "#E8EFF8"
-borderColor = "#22334A"
-baseRadius = "9px"
-font = "sans-serif"
+font = "system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+baseRadius = "10px"
+buttonRadius = "10px"
+showWidgetBorder = true
+
+[theme.light]
+primaryColor = "#2F5BEA"
+backgroundColor = "#F4F6FB"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#121A2E"
+borderColor = "#D9DFEB"
+linkColor = "#2449C4"
+dataframeBorderColor = "#E3E8F1"
+dataframeHeaderBackgroundColor = "#F4F6FB"
+
+[theme.light.sidebar]
+primaryColor = "#7C9DFF"
+backgroundColor = "#101A33"
+secondaryBackgroundColor = "#1B2745"
+textColor = "#E6EBF8"
+borderColor = "#2C3A5E"
+
+[theme.dark]
+primaryColor = "#7C9DFF"
+backgroundColor = "#0D121D"
+secondaryBackgroundColor = "#1A2233"
+textColor = "#E9EDF7"
+borderColor = "#2A3448"
+linkColor = "#9DB5FF"
+dataframeBorderColor = "#2A3448"
+dataframeHeaderBackgroundColor = "#1A2233"
+
+[theme.dark.sidebar]
+primaryColor = "#7C9DFF"
+backgroundColor = "#101A33"
+secondaryBackgroundColor = "#1B2745"
+textColor = "#E6EBF8"
+borderColor = "#2C3A5E"
 
 [browser]
 gatherUsageStats = false

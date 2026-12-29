@@ -297,9 +297,9 @@ def figures(result,plan,definitions,engine):
         fig=[visuals.trend(item,definitions[0]['label']+' by '+plan['grain']+' · '+plan['date_basis'],definitions[0]['units'])]
     elif op=='scatter':
         x,y=plan['fields']
-        fig=[visuals.style(px.scatter(data,x='x',y='y',hover_data=['_row_id'],opacity=.6,color_discrete_sequence=[visuals.TEAL]),y+' against '+x,x+' · '+definitions[0]['units'],y+' · '+definitions[1]['units'])]
+        fig=[visuals.style(px.scatter(data,x='x',y='y',hover_data=['_row_id'],opacity=.6,color_discrete_sequence=[visuals.MAIN]),y+' against '+x,x+' · '+definitions[0]['units'],y+' · '+definitions[1]['units'])]
     elif op=='group_distribution':
-        box=go.Figure(go.Box(q1=data.q1,median=data['median'],q3=data.q3,lowerfence=data.minimum,upperfence=data.maximum,x=data.group_0.map(str),name=plan['fields'][0],marker_color=visuals.TEAL))
+        box=go.Figure(go.Box(q1=data.q1,median=data['median'],q3=data.q3,lowerfence=data.minimum,upperfence=data.maximum,x=data.group_0.map(str),name=plan['fields'][0],marker_color=visuals.MAIN))
         fig=[visuals.style(box,definitions[0]['label'],plan['group_by'][0],definitions[0]['units'])]
     elif op=='compare_periods':fig=[visuals.contribution(result,'Observed segment contributions',definitions[0]['units'])]
     return [f.to_json() for f in fig]

@@ -7,7 +7,7 @@ import pandas as pd
 import plotly.graph_objects as go
 import streamlit as st
 
-from . import visuals
+from . import palette, visuals
 from .dax import DATE_COLUMNS, DATE_TABLE, DAXError, Field, Model, check, distinct_values, evaluate, finalize, parse, slicer, Compiler
 
 STORE='bi.model:'
@@ -222,7 +222,8 @@ def model_view(engine,model,state):
         st.markdown('**Model diagram**')
         def esc(text):return ''.join('\\'+ch if ch in '{}|<>"\\' else ch for ch in str(text))
         cols='\\l'.join([esc(c)+(' (calc)' if c in model.calculated else '') for c in [*model.columns,*model.calculated]][:24])+'\\l'
-        graph=['digraph{rankdir=LR;bgcolor="transparent";node[shape=record,fontname="Helvetica",fontsize=16,color="#67E0CD",fontcolor="#E3EAF5"];edge[color="#94A5BD",fontcolor="#94A5BD",fontsize=14];',
+        box,ink,line=('#5b84f7','#e9edf7','#9ba8c1') if palette.is_dark() else ('#2f5bea','#1b2438','#5a667e')
+        graph=['digraph{rankdir=LR;bgcolor="transparent";node[shape=record,fontname="Helvetica",fontsize=16,color="'+box+'",fontcolor="'+ink+'"];edge[color="'+line+'",fontcolor="'+line+'",fontsize=14];',
                f'fact[label="{{{esc(model.table)} (fact)|{cols}}}"];']
         if model.date_basis:
             graph.append('date[label="{Date (automatic)|'+'\\l'.join(DATE_COLUMNS)+'\\l}"];')
@@ -377,7 +378,8 @@ def render_visual(engine,model,state,visual,conditions,page,scope,draw,evidence)
         visuals.style(figure,title,None if visual['type']=='Bar' else rows[0].column,None)
         figure.update_layout(height=380,margin={'l':16,'r':72 if visual['type']=='Bar' else 48,'t':64,'b':40},showlegend=len(measures)>1 or visual['type']=='Donut')
         if visual['type']=='Donut':figure.update_layout(legend={'orientation':'v','yanchor':'middle','y':.5,'xanchor':'left','x':1.02},margin={'r':120})
-        if visual['type']=='Bar':figure.update_yaxes(autorange='reversed')
+        if visual['type']=='Bar':figure.update_yaxes(autorange='reversed',showgrid=False).update_xaxes(showgrid=False,showticklabels=False,showline=False)
+        if visual['type']=='Column':figure.update_yaxes(showgrid=False,showticklabels=False,showline=False)
         if visual['type']=='Donut' and len(labels)>8:st.caption('Donuts read best with 8 or fewer categories; consider a bar chart.')
         draw(figure,f'bi-{scope}-{visual["id"]}',result=result)
     with st.expander('Visual options and DAX'):

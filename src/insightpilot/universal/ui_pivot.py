@@ -62,7 +62,7 @@ def pivot_view(engine, metric, scope, evidence, dimensions):
     inner = (table.index[:-1], table.columns[:-1] if column else table.columns)
     styled = table.style.format('{:.1%}' if percent else lambda v: '' if pd.isna(v) else f'{v:,.0f}' if abs(v) >= 100 or float(v).is_integer() else f'{v:,.2f}', na_rep='')
     low, high = table.loc[inner].min().min(), table.loc[inner].max().max()
-    if pd.notna(low) and high > low: styled = styled.map(lambda v: '' if pd.isna(v) else f'background-color: rgba(103,224,205,{.05 + .45 * (v - low) / (high - low):.2f})', subset=inner)
+    if pd.notna(low) and high > low: styled = styled.map(lambda v: '' if pd.isna(v) else f'background-color: rgba(64,110,240,{.05 + .4 * (v - low) / (high - low):.2f})', subset=inner)
     st.dataframe(styled, width='stretch', height=min(620, 38 + 35 * len(table)))
     st.caption('Darker cells are larger. Totals are calculated from the rows themselves, so averages and rates stay correct.')
     st.download_button('Download pivot (CSV)', table.rename_axis(rows).to_csv(), file_name='pivot.csv', mime='text/csv', on_click='ignore', key='pivot-csv')

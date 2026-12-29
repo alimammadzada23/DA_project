@@ -5,27 +5,27 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>InsightPilot</title>
 <meta name="description" content="Turn a data file into dashboards, SQL answers and reports, privately in your browser.">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%2361d5c5'/%3E%3Cpath d='M14 46V34h7v12zm11 0V26h7v20zm11 0V30h7v16zm11 0V16h7v30z' fill='%23062a25'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='14' fill='%232f5bea'/%3E%3Cpath d='M14 46V34h7v12zm11 0V26h7v20zm11 0V30h7v16zm11 0V16h7v30z' fill='%23ffffff'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@__STLITE__/build/stlite.css">
 <style>
-body{margin:0;background:#0b1220;}
+body{margin:0;background:#101a33;}
 body:has(#start) [class*=Toastify]{opacity:0;}
-#start{position:fixed;inset:0;z-index:999999;display:grid;place-items:center;background:#0b1220;color:#e8eff8;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px;}
+#start{position:fixed;inset:0;z-index:999999;display:grid;place-items:center;background:#101a33;color:#e6ebf8;font:16px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;padding:24px;}
 #start>div{max-width:460px;width:100%;}
-#start .mark{width:56px;height:56px;border-radius:14px;background:linear-gradient(140deg,#61d5c5,#3f8ff0);display:grid;place-items:center;margin-bottom:20px;}
+#start .mark{width:56px;height:56px;border-radius:14px;background:#3f6bf5;display:grid;place-items:center;margin-bottom:20px;}
 #start h1{font-size:28px;letter-spacing:-.03em;margin:0 0 6px;}
-#start p{margin:0 0 14px;color:#9db0c5;}
-#start .bar{height:6px;border-radius:3px;background:#1b2a40;overflow:hidden;margin:22px 0 10px;}
-#start .bar i{display:block;height:100%;width:30%;background:#61d5c5;border-radius:3px;animation:slide 1.6s ease-in-out infinite alternate;}
+#start p{margin:0 0 14px;color:#a4b1cf;}
+#start .bar{height:6px;border-radius:3px;background:#26345a;overflow:hidden;margin:22px 0 10px;}
+#start .bar i{display:block;height:100%;width:30%;background:#7c9dff;border-radius:3px;animation:slide 1.6s ease-in-out infinite alternate;}
 @keyframes slide{from{transform:translateX(0)}to{transform:translateX(233%)}}
-#start .step{color:#c4d2e2;font-size:15px;min-height:1.6em;}
+#start .step{color:#c3cde3;font-size:15px;min-height:1.6em;}
 #start .help{display:none;border:1px solid #6b4d2a;background:#2a2013;color:#f3d6ab;border-radius:10px;padding:12px 14px;font-size:15px;}
 @media (prefers-reduced-motion:reduce){#start .bar i{animation:none;width:100%;opacity:.5;}}
 </style>
 </head>
 <body>
 <div id="start" role="status"><div>
-  <div class="mark"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28V18h5v10zm7 0V12h5v16zm7 0V15h5v13zm7 0V5h5v23z" fill="#062a25"/></svg></div>
+  <div class="mark"><svg width="32" height="32" viewBox="0 0 32 32" aria-hidden="true"><path d="M3 28V18h5v10zm7 0V12h5v16zm7 0V15h5v13zm7 0V5h5v23z" fill="#ffffff"/></svg></div>
   <h1>InsightPilot</h1>
   <p>Opening in your browser. The first visit downloads the analysis tools and takes about a minute; later visits are faster.</p>
   <div class="bar"><i></i></div>

@@ -5,7 +5,8 @@ import signal
 import streamlit as st
 
 from .platform_support import IN_BROWSER
-from .presentation import SHELL
+from .presentation import BRAND, FOLLOW_MODE, shell
+from .universal.palette import is_dark
 from .universal.ui import main as unified_main
 
 
@@ -28,9 +29,12 @@ def confirm_quit():
 
 
 def main():
-    st.set_page_config(page_title='InsightPilot', page_icon='◈', layout='wide', initial_sidebar_state='expanded')
-    st.markdown(SHELL, unsafe_allow_html=True)
-    st.sidebar.markdown('<div class="brand"><span class="brand-mark">◈</span><span class="brand-name">InsightPilot</span></div>', unsafe_allow_html=True)
+    st.set_page_config(page_title='InsightPilot', page_icon=':material/monitoring:', layout='wide', initial_sidebar_state='expanded')
+    st.markdown(shell(is_dark()), unsafe_allow_html=True)
+    st.sidebar.markdown(BRAND, unsafe_allow_html=True)
     unified_main()
+    with st.sidebar.container(key='follow-mode'):
+        st.button('Update colours', key='follow-mode-refresh')
+        st.html(FOLLOW_MODE, unsafe_allow_javascript=True)
     quit_button()
     if st.session_state.pop('_quitting', False): confirm_quit()

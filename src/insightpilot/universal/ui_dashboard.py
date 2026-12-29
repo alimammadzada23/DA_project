@@ -1,5 +1,6 @@
 """Dashboard: the main number, its trend, its groups and plain-language highlights, with click-to-filter controls."""
 import hashlib
+from html import escape
 
 import plotly.graph_objects as go
 import streamlit as st
@@ -39,7 +40,7 @@ def period_label(value, grain):
 
 def highlights(engine, metric, trend, grain, groups, dimension):
     """Short factual sentences; every number is a query result shown on this page."""
-    lines = []
+    lines = []; bold = lambda text: f'<b>{escape(str(text))}</b>'
     if groups is not None and len(groups['rows']) > 1:
         rows = [r for r in groups['rows'] if r[1] is not None]
         if rows:
@@ -47,12 +48,12 @@ def highlights(engine, metric, trend, grain, groups, dimension):
             if metric.additive and all(r[1] >= 0 for r in rows):
                 total = engine.metric(metric)['rows'][0][0]
                 if total: share = f', {top[1] / total:.0%} of the total'
-            lines.append(f'**{name}** has the highest {metric.name.lower()} by {label(dimension)}: **{number(top[1])}**{share}.')
-            if low is not top and len(engine.categories(dimension)['rows']) == len(groups['rows']): lines.append(f'**{visuals.category_label(low[0])}** has the lowest: **{number(low[1])}**.')
+            lines.append(f'{bold(name)} has the highest {escape(metric.name.lower())} by {escape(label(dimension))}: {bold(number(top[1]))}{share}.')
+            if low is not top and len(engine.categories(dimension)['rows']) == len(groups['rows']): lines.append(f'{bold(visuals.category_label(low[0]))} has the lowest: {bold(number(low[1]))}.')
     if trend is not None and len(trend) >= 2:
         valid = trend[trend.value.notna()]
         if len(valid) >= 2:
-            peak = valid.loc[valid.value.idxmax()]; lines.append(f'The highest {grain} is **{period_label(peak.period, grain)}** with **{number(peak.value)}**.')
+            peak = valid.loc[valid.value.idxmax()]; lines.append(f'The highest {grain} is {bold(period_label(peak.period, grain))} with {bold(number(peak.value))}.')
     return lines
 
 
@@ -72,21 +73,21 @@ def dashboard(engine, report, metric, scope, draw, evidence, dimensions):
     result = view.metric(metric); value = result['rows'][0][0]
     trend = view.trend(basis, metric, grain) if basis else None
     whole = complete_periods(trend, grain) if trend else None
-    cards = st.columns(4)
+    cards = st.container(key='dash-numbers').columns(4)
     delta = helptext = None
     if whole is not None and len(whole) >= 2:
         last, before = whole.iloc[-1], whole.iloc[-2]
         if before.value and last.value == last.value: delta = f'{(last.value - before.value) / abs(before.value):+.1%} last {grain}'
         helptext = f'The change compares {period_label(last.period, grain)} with {period_label(before.period, grain)}, the last two complete periods.'
-    cards[0].metric(metric.name, number(value), delta, help=helptext or metric.description)
-    cards[1].metric('Selected rows', f'{records:,}', help=f'{engine.info["rows"]:,} rows in the dataset.')
-    if metric.additive and metric.name != 'Records' and value is not None: cards[2].metric('Average per row', number(value / records))
-    elif dimension: cards[2].metric(f'Different {label(dimension)}', f'{len(view.categories(dimension)["rows"]):,}')
+    cards[0].metric(metric.name, number(value), delta, height='stretch', help=helptext or metric.description)
+    cards[1].metric('Selected rows', f'{records:,}', height='stretch', help=f'{engine.info["rows"]:,} rows in the dataset.')
+    if metric.additive and metric.name != 'Records' and value is not None: cards[2].metric('Average per row', number(value / records), height='stretch')
+    elif dimension: cards[2].metric(f'Different {label(dimension)}', f'{len(view.categories(dimension)["rows"]):,}', height='stretch')
     groups = view.groups(dimension, metric, 12) if dimension else None
-    if groups and groups['rows']: cards[3].metric('Top ' + label(dimension), visuals.category_label(groups['rows'][0][0]), help=f'{metric.name}: {number(groups["rows"][0][1])}')
+    if groups and groups['rows']: cards[3].metric('Top ' + label(dimension), visuals.category_label(groups['rows'][0][0]), height='stretch', help=f'{metric.name}: {number(groups["rows"][0][1])}')
     lines = highlights(view, metric, whole, grain, groups, dimension)
     if lines:
-        with st.container(border=True, key='highlights'): st.markdown('**Highlights**\n\n' + '\n'.join('- ' + line for line in lines))
+        st.markdown('<div class="ip-facts">' + ''.join(f'<div>{line}</div>' for line in lines) + '</div>', unsafe_allow_html=True)
     left, right = st.columns([1.55, 1], gap='medium')
     with left:
         if trend and len(trend['rows']) >= 2: draw(compact(visuals.trend(trend, f'{metric.name} by {grain}', metric.units)), 'dash-trend-' + scope, result=trend)

@@ -5,7 +5,7 @@ import pandas as pd
 import plotly.io as pio
 import streamlit as st
 
-from . import auto_analysis as aa
+from . import auto_analysis as aa, palette
 from .auto import narrative
 from .auto_report import REPORT_SECTIONS, downloads, excel_report, frame, html_report, method_items, tiles
 from .local_ai import LocalAIError, LocalConfig, OllamaClient
@@ -104,7 +104,7 @@ def show_items(items, key):
             else: st.caption('No rows.')
             if item.get('note'): st.caption(item['note'])
         else:
-            st.plotly_chart(pio.from_json(item['figure']), width='stretch', theme=None, key=f'auto-{key}-{item["id"]}',
+            st.plotly_chart(palette.on_screen(pio.from_json(item['figure'])), width='stretch', theme=None, key=f'auto-{key}-{item["id"]}',
                             config={'displaylogo': False})
 
 

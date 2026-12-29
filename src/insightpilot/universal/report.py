@@ -8,6 +8,7 @@ from urllib.parse import urlsplit
 
 import pandas as pd
 
+from . import palette
 from .engine import Engine, Filter, frame_of
 from .metrics import Metric
 
@@ -63,7 +64,7 @@ def html_report(engine,metric,findings=(),evidence=(),figures=(),title='InsightP
             content.append('<p><strong>'+label+':</strong> '+escape(str(finding[key]))+'</p>')
         content.append('<details><summary>Finding evidence</summary><pre>'+escape(json.dumps(finding['evidence'],default=str,indent=2))+'</pre></details>')
     for figure in figures:
-        content.append(figure.to_html(full_html=False,include_plotlyjs=True))
+        content.append(palette.themed(figure).to_html(full_html=False,include_plotlyjs=True))
     content.append('<h2>Executed evidence</h2>')
     for item in [summary,*evidence]:
         content.append(frame_of(item).head(100).to_html(index=False,escape=True))

@@ -29,10 +29,17 @@ main()
 '''
 
 
+def flat(values, prefix=''):
+    """Nested sections such as [theme.light.sidebar] as dotted option names."""
+    result = {}
+    for key, value in values.items(): result |= flat(value, prefix + key + '.') if isinstance(value, dict) else {prefix + key: value}
+    return result
+
+
 def settings():
     """The same Streamlit settings as the local app, as flat option names."""
     config = tomllib.loads((ROOT / '.streamlit/config.toml').read_text())
-    return {f'{section}.{key}': value for section, values in config.items() for key, value in values.items()} | {'client.toolbarMode': 'viewer', 'server.maxUploadSize': 200}
+    return flat(config) | {'client.toolbarMode': 'viewer', 'server.maxUploadSize': 200}
 
 
 def build(output):

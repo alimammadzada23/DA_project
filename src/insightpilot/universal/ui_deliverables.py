@@ -11,6 +11,7 @@ import json
 import plotly.graph_objects as go
 import streamlit as st
 
+from . import palette
 from .engine import frame_of
 from .report import configuration,html_report,replay
 from .workspace_labels import identity
@@ -74,7 +75,7 @@ body {box-sizing:border-box;overflow-wrap:anywhere;}
         content.append('<p class="note">Source: '+escape(retained.info['source'].get('filename',retained.table))+' · Dataset: '+escape(retained.table)+'</p>')
         content.append('<p class="note">'+escape(scope_filters(item.get('filters',[])))+' · Date basis: '+escape(retained.context.date_basis or 'not selected')+'</p>')
         for serialized in block.get('figures',[]) or ([block['figure']] if block.get('figure') else []):
-            content.append(go.Figure(json.loads(serialized)).to_html(full_html=False,include_plotlyjs=include_plotly));include_plotly=False
+            content.append(palette.themed(go.Figure(json.loads(serialized))).to_html(full_html=False,include_plotlyjs=include_plotly));include_plotly=False
         content.append('<div class="evidence-table" role="region" aria-label="Saved evidence table" tabindex="0">'+frame_of(item).head(100).to_html(index=False,escape=True)+'</div>')
         if len(item.get('rows',[]))>100:content.append('<p class="note">First 100 rows of the saved result shown; full executed evidence is retained below.</p>')
         content.append('<details><summary>Calculation and reproduction manifest</summary><pre>'+escape(json.dumps({'analysis':block['analysis'],'evidence':item,'analysis_plan':block.get('analysis_plan')},default=str,indent=2))+'</pre></details></article>')
