@@ -15,6 +15,8 @@ from pathlib import Path
 import re
 import tempfile
 
+from .platform_support import BROWSER_MEMORY, IN_BROWSER
+
 MEMORY_ENV = 'INSIGHTPILOT_DUCKDB_MEMORY'
 THREADS_ENV = 'INSIGHTPILOT_DUCKDB_THREADS'
 TEMP_ENV = 'INSIGHTPILOT_DUCKDB_TEMP'
@@ -43,6 +45,7 @@ def memory_limit():
         if not re.fullmatch(r'\d+(\.\d+)?\s*(MB|GB|MiB|GiB)', configured, re.IGNORECASE):
             raise ValueError(f'{MEMORY_ENV} must look like 6GB or 4096MB; found {configured!r}.')
         return configured.replace(' ', '')
+    if IN_BROWSER: return BROWSER_MEMORY
     return f'{max(MINIMUM_MEMORY_MB, int(physical_memory() * MEMORY_SHARE / 1024 ** 2))}MB'
 
 
@@ -52,7 +55,7 @@ def thread_count():
         if not configured.isdigit() or int(configured) < 1:
             raise ValueError(f'{THREADS_ENV} must be a positive whole number; found {configured!r}.')
         return int(configured)
-    return os.cpu_count() or 2
+    return 1 if IN_BROWSER else os.cpu_count() or 2
 
 
 def resources():

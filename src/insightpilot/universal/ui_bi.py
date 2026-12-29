@@ -75,12 +75,52 @@ def measure_meta(state,name):
 
 
 # ------------------------------------------------------------------- page
-def bi_studio(engine,report,metric,scope,draw,evidence):
-    state=stored(engine);model,problems=build_model(engine,state)
+def starter(engine,dimensions):
+    """Measures and one report page built from the confirmed fields: cards, a trend, rankings and a matrix."""
+    from .metrics import NUMERIC_ROLES
+    from .quick_setup import AVERAGE_HINTS,words
+    from .story import label
+    state=stored(engine);table=engine.table;roles=engine.info['roles'];measures=[]
+    def add(name,dax,fmt='Auto'):
+        if name not in [m['name'] for m in measures]:measures.append({'name':name,'expression':dax,'format':fmt,'unit':''})
+        return name
+    numbers=[c for c in engine.info['columns'] if roles.get(c) in NUMERIC_ROLES]
+    totals=[add('Total '+label(c),f'SUM({table}[{c}])') for c in numbers if not words(c)&AVERAGE_HINTS]
+    averages=[add('Average '+label(c),f'AVERAGE({table}[{c}])') for c in numbers if words(c)&AVERAGE_HINTS]
+    active=st.session_state.get('_active-analysis');wanted=active[1].name if active else ''
+    rows=add('Rows',f'COUNTROWS({table})','Whole number');main=wanted if wanted in totals+averages else (totals or averages or [rows])[-1]
+    year=None
+    if engine.context.date_basis:
+        last=add(main+' last year',f"CALCULATE([{main}], SAMEPERIODLASTYEAR('Date'[Date]))")
+        year=add(main+' year to date',f"TOTALYTD([{main}], 'Date'[Date])");add(main+' change %',f'DIVIDE([{main}] - [{last}], [{last}])','Percent')
+    def visual(kind,values,fields=(),**extra):return {'id':uuid.uuid4().hex[:8],'type':kind,'measures':values,'rows':[field_key(f) for f in fields],'title':'','top':12 if kind!='Card' else None,**extra}
+    visuals_=[visual('Card',[m]) for m in dict.fromkeys([main,rows,*[t for t in totals if t!=main][:1],*averages[:1]])]
+    if year:visuals_.append(visual('Line',[main],[Field(DATE_TABLE,'Month')]))
+    fields_=[Field(table,d) for d in dimensions[:3]]
+    if fields_:visuals_.append(visual('Bar',[main],fields_[:1]))
+    if len(fields_)>1:visuals_.append(visual('Donut',[main],fields_[1:2]))
+    if len(fields_)>1:visuals_.append(visual('Matrix',list(dict.fromkeys([main,rows])),fields_[:2]))
+    kept=[m for m in state['measures']];names={m['name'].casefold() for m in kept}
+    state['measures']=kept+[m for m in measures if m['name'].casefold() not in names]
+    name='Overview';number=2
+    while name in state['pages']:name=f'Overview {number}';number+=1
+    state['pages'][name]={'slicers':[field_key(f) for f in fields_[:3]],'visuals':visuals_}
+    persist(engine,state);st.session_state['bi-page-pending']=name
+
+
+def bi_studio(engine,report,metric,scope,draw,evidence,dimensions=()):
+    state=stored(engine)
+    if not state['pages']:
+        with st.container(border=True,key='start-card'):
+            st.subheader('Start with a ready-made report')
+            st.write('InsightPilot creates the DAX measures and a first page with cards, a trend, rankings and a matrix. You can change or remove every part.')
+            if st.button('Build a starter report',type='primary',key='bi-starter'):starter(engine,list(dimensions));st.rerun()
+            st.caption('Or build it yourself below: write a measure first, then add visuals.')
+    model,problems=build_model(engine,state)
     for problem in problems:st.warning(problem+' It is kept but excluded until fixed.')
-    st.caption(f"In DAX this table is **{engine.table}** — write {engine.table}[column]. "
-               +("The automatic **Date** table follows the shared date basis ("+model.date_basis+")." if model.date_basis else 'Choose a date basis in the sidebar to unlock the Date table and time intelligence.')
-               +' Sidebar filters always apply, like report-level filters.')
+    st.caption(f"In DAX, write columns as **{engine.table}[column]**. "
+               +("The **Date** table follows "+model.date_basis+"." if model.date_basis else 'Choose a Date in the left panel to use the Date table and time intelligence.')
+               +' Filters in the left panel apply to the whole report.')
     report_tab,measures_tab,model_tab=st.tabs(['Report','Measures (DAX)','Model'])
     with report_tab:report_canvas(engine,model,state,scope,draw,evidence)
     with measures_tab:measures_view(engine,model,state)
@@ -244,7 +284,7 @@ def report_canvas(engine,model,state,scope,draw,evidence):
         del pages[current];persist(engine,state);st.session_state['bi-page-pending']='';st.rerun()
     available={field_key(f):f for f in fields(model)}
     # Slicers filter every visual on the page; ALL() on that column removes them, as in Power BI.
-    with st.expander('Page slicers · choose fields',expanded=False):
+    with st.expander('Choose slicers for this page',expanded=False):
         chosen=st.multiselect('Slicer fields',list(available),default=[k for k in page['slicers'] if k in available],
                               format_func=lambda k:available[k].label,max_selections=4,key='bi-slicer-fields-'+current)
         if chosen!=page['slicers']:page['slicers']=chosen;persist(engine,state)
@@ -262,7 +302,7 @@ def report_canvas(engine,model,state,scope,draw,evidence):
                         conditions.append(slicer(model,item.table,item.column,start=picked[0],end=picked[1]))
                 else:
                     values,truncated=distinct_values(engine,model,item.table,item.column)
-                    picked=column.multiselect(item.label,values,format_func=visuals.category_label,key='bi-slice-'+current+key,placeholder='All')
+                    picked=column.multiselect(item.column.replace('_',' ').capitalize(),values,format_func=visuals.category_label,key='bi-slice-'+current+key,placeholder='All')
                     if picked:conditions.append(slicer(model,item.table,item.column,picked))
                     if truncated:column.caption('First 200 values listed.')
             except DAXError as exc:column.warning(str(exc))
@@ -288,10 +328,10 @@ def render_card(engine,model,state,visual,conditions,page):
         if visual.get('compare'):
             other=evaluate(engine,model,[visual['compare']],[],conditions)['rows'][0][0]
             if isinstance(value,(int,float)) and isinstance(other,(int,float)) and other:delta=f'{(value-other)/abs(other):+.1%} vs {visual["compare"]}'
-        with st.container(border=True,key=f'bi-card-{visual["id"]}'):
+        with st.container(key=f'bi-card-{visual["id"]}'):
             st.metric(visual.get('title') or measure,formatted(value,meta.get('format','Auto'),meta.get('unit','')),delta,
                       help=f"{measure} = {model.measures.get(measure,'')}")
-            with st.popover('⋯',help='Card options'):
+            with st.popover('Edit card'):
                 if st.button('Remove card',key=f'bi-rm-{visual["id"]}'):remove_visual(engine,state,page,visual)
     except DAXError as exc:st.error(f'{measure}: {exc}')
 
@@ -321,7 +361,7 @@ def render_visual(engine,model,state,visual,conditions,page,scope,draw,evidence)
         if result.get('total') and rows:
             total={r.label:'Total' if i==0 else '' for i,r in enumerate(rows)}|{name:formatted(v,item.get('format','Auto'),item.get('unit','')) for name,v,item in zip(measures,result['total'],meta)}
             shown=pd.concat([shown,pd.DataFrame([total])],ignore_index=True)
-        st.markdown(f'**{title}**');st.dataframe(shown,hide_index=True,width='stretch',height=min(460,38+35*len(shown)))
+        st.markdown(f'**{title}**');st.dataframe(shown.rename(columns={r.label:r.column for r in rows}) if len({r.column for r in rows})==len(rows) else shown,hide_index=True,width='stretch',height=min(460,38+35*len(shown)))
     else:
         figure=go.Figure()
         for index,(name,item) in enumerate(zip(measures,meta)):

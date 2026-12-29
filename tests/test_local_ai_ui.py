@@ -100,7 +100,7 @@ def test_filter_and_dataset_changes_do_not_reuse_answers(ai_workspace,monkeypatc
     field(a,'selectbox','Category filter 1').select('group').run(timeout=30)
     assert not a.session_state['analyst-conversation'].entries
     p=tmp_path/'other.csv';p.write_text('unrelated,value\nZ,123\n');ai_workspace.add_file(p,'other')
-    a.run(timeout=30);field(a,'selectbox','Analysis table').select('other').run(timeout=30)
+    a.run(timeout=30);field(a,'selectbox','Dataset').select('other').run(timeout=30)
     assert not a.exception and not a.session_state['analyst-conversation'].entries
     assert len(calls)==1
 

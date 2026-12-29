@@ -2,6 +2,7 @@
 from pathlib import Path
 import shutil
 
+from ..platform_support import IN_BROWSER
 from .excel_stream import expanded_bytes
 
 GIB = 1024 ** 3
@@ -30,6 +31,8 @@ def ensure_free_space(directory, sources):
     copies = sum(source.stat().st_size for source in sources)
     table = sum(_table_estimate(source) for source in sources)
     required = copies + table + SAFETY_MARGIN_BYTES
+    if IN_BROWSER:      # the in-memory disk reports no free space; the import itself fails cleanly when memory runs out
+        return {'required_bytes': required, 'free_bytes': None}
     free = shutil.disk_usage(directory).free
     if free < required:
         raise ValueError(

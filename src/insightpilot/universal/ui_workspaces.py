@@ -153,10 +153,9 @@ def choose_workspace():
     def changed():
         selection=st.session_state[selector_key]
         if selection!=current and selection!='__current__':st.session_state['_project-transition']={'kind':'open','target':selection}
-    st.sidebar.selectbox('Active project',paths,index=paths.index(current),format_func=labels.get,key=selector_key,on_change=changed)
-    if st.sidebar.button('＋ New project',width='stretch'):request_transition('new')
+    st.sidebar.markdown('<div class="ip-side">Project</div>',unsafe_allow_html=True)
+    if peers:st.sidebar.selectbox('Active project',paths,index=paths.index(current),format_func=labels.get,key=selector_key,on_change=changed,label_visibility='collapsed')
     actions=st.sidebar.container()
-    st.sidebar.caption('Save only when you choose.')
     return workspace,actions
 
 
@@ -205,12 +204,13 @@ def project_actions(workspace):
     st.session_state['_project-unsaved']=session.is_new or dirty
     name=metadata(workspace)
     with st.container(key='project-actions'):
-        st.caption('NOT SAVED' if session.is_new else 'UNSAVED CHANGES' if dirty else 'ALL CHANGES SAVED')
+        st.caption('Not saved yet' if session.is_new else 'Unsaved changes' if dirty else 'All changes saved')
         st.markdown('<span data-project-unsaved="'+('true' if session.is_new or dirty else 'false')+'" hidden></span>',unsafe_allow_html=True)
         if session.is_new:
-            if st.button('Save Project',type='primary',width='stretch'):
+            left,right=st.columns(2)
+            if left.button('Save Project',type='primary',width='stretch'):
                 st.session_state['_project-save-open']=True;st.rerun()
-            if st.button('Discard Project',width='stretch'):request_transition('new',page='Workspace Home')
+            if right.button('Start over',width='stretch',help='Leave this project and begin an empty one.'):request_transition('new',page='Workspace Home')
         else:
             if st.button('Save Changes',type='primary',width='stretch'):
                 session.save(name['name'],name['description'],name.get('purpose',''),ui=ui);st.rerun()
@@ -219,3 +219,4 @@ def project_actions(workspace):
                 st.session_state['_project-save-open']=True;st.rerun()
             if right.button('Delete',width='stretch',key='delete-active-project'):
                 st.session_state['_project-delete-target']=str(session.target);st.rerun()
+            if st.button('＋ New project',width='stretch'):request_transition('new')

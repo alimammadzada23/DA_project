@@ -44,17 +44,15 @@ def stage_table(app):
 
 def test_reports_still_opens_on_the_report_builder(session):
     app = open_page('Reports')
-    assert app.radio(key='reports-view').value == 'Report builder'
     assert any(h.value == 'Build a defensible business report' for h in app.subheader)
 
 
 def test_dataset_page_offers_manual_or_automatic(session):
     app = open_page('Data Hub')
     ok(by_label(app.radio, 'Data Hub view').set_value('Dataset library').run())
-    assert {'Analyze manually', 'Run automatic analysis', 'Explore data'} <= {b.label for b in app.button}
-    ok(by_label(app.button, 'Run automatic analysis').click().run())
-    assert app.radio(key='universal-page').value == 'Reports'
-    assert app.radio(key='reports-view').value == 'Automatic analysis'
+    assert {'Open dashboard', 'Check & clean', 'Automatic report'} <= {b.label for b in app.button}
+    ok(by_label(app.button, 'Automatic report').click().run())
+    assert app.radio(key='universal-page').value == 'Automatic Analysis'
     assert by_label(app.selectbox, 'Target column').value == 'churn'
     assert by_label(app.selectbox, 'Positive class').value == 'Yes'
 
@@ -62,13 +60,12 @@ def test_dataset_page_offers_manual_or_automatic(session):
 def test_analyze_manually_continues_the_existing_flow(session):
     app = open_page('Data Hub')
     ok(by_label(app.radio, 'Data Hub view').set_value('Dataset library').run())
-    ok(by_label(app.button, 'Analyze manually').click().run())
+    ok(by_label(app.button, 'Check & clean').click().run())
     assert app.radio(key='universal-page').value == 'Quality & Preparation'
 
 
 def test_run_shows_stages_report_and_downloads(session):
-    app = open_page('Reports')
-    ok(app.radio(key='reports-view').set_value('Automatic analysis').run())
+    app = open_page('Automatic Analysis')
     ok(by_label(app.selectbox, 'Time axis (optional)').set_value('signup').run())
     ok(by_label(app.button, 'Run automatic analysis').click().run())
     assert stage_table(app).Status.tolist() == ['done'] * 11 + ['skipped'] + ['done'] * 4   # clusters run only without a target
@@ -82,14 +79,12 @@ def test_run_shows_stages_report_and_downloads(session):
     info = session.workspace.info('customers')
     assert blocks and info['current'] == info['versions'][0]['table']
     # The saved report reopens from the Previous reports tab.
-    app = open_page('Reports')
-    ok(app.radio(key='reports-view').set_value('Automatic analysis').run())
+    app = open_page('Automatic Analysis')
     assert by_label(app.selectbox, 'Report').value == runs[0]['run_id']
 
 
 def test_descriptive_run_without_target(session):
-    app = open_page('Reports')
-    ok(app.radio(key='reports-view').set_value('Automatic analysis').run())
+    app = open_page('Automatic Analysis')
     ok(by_label(app.selectbox, 'Target column').select_index(0).run())
     assert by_label(app.selectbox, 'Target column').value is None
     assert not any(s.label == 'Positive class' for s in app.selectbox)

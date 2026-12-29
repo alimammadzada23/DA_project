@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>InsightPilot</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@stlite/browser@__STLITE__/build/stlite.css">
+</head><body><div id="root"></div>
+<script type="module">
+import {mount} from "https://cdn.jsdelivr.net/npm/@stlite/browser@__STLITE__/build/stlite.js";
+mount({requirements: __REQUIREMENTS__, entrypoint: "app.py", files: {},
+  archives: [{url: new URL("app.zip", location.href).href, format: "zip", options: {}}],
+  streamlitConfig: {"theme.base":"dark","theme.primaryColor":"#61D5C5","client.toolbarMode":"viewer","browser.gatherUsageStats":false}
+}, document.getElementById("root"));
+</script></body></html>

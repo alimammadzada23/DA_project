@@ -34,15 +34,17 @@ def ok(app):
     return app
 
 
-def test_bi_studio_is_an_eleventh_destination_with_the_others_intact():
-    assert PAGES[-1]=='BI Studio' and len(PAGES)==11 and len(set(PAGES))==11
-    wheel=(Path(__file__).parents[1]/'src/insightpilot/universal/command_hub/index.html').read_text()
-    assert all(f"'{page}'" in wheel for page in PAGES) and 'STEP=360/COUNT' in wheel
+def test_menu_names_every_page_once_and_keeps_stored_page_names():
+    from insightpilot.universal.ui_workflow import MENU,PAGE_COPY
+    # Identifiers are stored in saved projects, so every earlier page name must keep working.
+    earlier={'Workspace Home','Data Hub','Quality & Preparation','Explore','Investigate','Reports','Overview','AI Analyst','SQL Lab','Advanced','BI Studio'}
+    assert earlier<set(PAGES) and len(PAGES)==12 and set(PAGE_COPY)==set(PAGES)
+    assert len({label for _,label in MENU.values()})==12
 
 
 def test_measure_report_page_visuals_and_slicer(studio):
     app,session=studio;ok(app)
-    assert any('Model it. Measure it. Report it.' in m.value for m in app.markdown)
+    assert any('like in Power BI' in m.value for m in app.markdown)
     by_label(app.text_input,'Measure name').set_value('Total Sales')
     by_label(app.text_area,'DAX expression').set_value('SUM(sales[amount])')
     by_label(app.button,'Check measure').click().run(timeout=30);ok(app)
@@ -62,7 +64,7 @@ def test_measure_report_page_visuals_and_slicer(studio):
     assert any(m.value=='105' for m in app.metric) and len(app.get('plotly_chart'))==1
     # Slicer on region filters the card.
     by_label(app.multiselect,'Slicer fields').set_value(['sales\x1fregion']).run(timeout=30);ok(app)
-    by_label(app.multiselect,'sales[region]').set_value(['North']).run(timeout=30);ok(app)
+    by_label(app.multiselect,'Region').set_value(['North']).run(timeout=30);ok(app)
     assert any(m.value=='30' for m in app.metric)
     pages=session.workspace.saved_objects('layout')['bi.model:sales']['pages']
     assert [v['type'] for v in pages['Page 1']['visuals']]==['Card','Bar'] and pages['Page 1']['slicers']==['sales\x1fregion']

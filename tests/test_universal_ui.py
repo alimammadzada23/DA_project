@@ -41,13 +41,13 @@ def open_page(page):
 def test_all_universal_workspaces_render(app_workspace,page):
     app=open_page(page)
     assert not app.exception and not app.error
-    if page!='Data Hub': assert any('SYNTHETIC DATA' in w.value for w in app.warning)
+    if page!='Data Hub': assert any('SYNTHETIC DATA' in w.value for w in app.caption)
     if page=='Overview': assert any(m.label=='Selected rows' and m.value=='12' for m in app.metric)
 
 
 def test_shared_filters_reset_and_metric_definition(app_workspace):
     app=open_page('Overview')
-    metric=next(s for s in app.selectbox if s.label=='Analysis metric')
+    metric=next(s for s in app.selectbox if s.label=='Measure')
     metric.set_value(1).run(timeout=30)
     assert any(m.label=='Total amount' and m.value=='78' for m in app.metric)
     next(s for s in app.selectbox if s.label=='Category filter 1').select('region').run(timeout=30)
@@ -117,7 +117,7 @@ def test_unavailable_external_services_show_safe_messages(app_workspace,monkeypa
 
 def test_saved_view_restores_metric_and_filters_and_reset_clears_them(app_workspace):
     app=open_page('Overview')
-    next(s for s in app.selectbox if s.label=='Analysis metric').set_value(1).run(timeout=30)
+    next(s for s in app.selectbox if s.label=='Measure').set_value(1).run(timeout=30)
     next(s for s in app.selectbox if s.label=='Category filter 1').select('region').run(timeout=30)
     next(s for s in app.selectbox if s.label=='Value 1').select('East').run(timeout=30)
     next(t for t in app.text_input if t.label=='View name').set_value('Reviewed East')
@@ -147,14 +147,14 @@ def test_report_artifacts_survive_reruns_and_old_scope_is_withheld(app_workspace
 def test_reviewed_metric_and_explicit_date_intent_survive_new_browser_session(app_workspace):
     app=open_page('Overview')
     assert any(m.label=='Total amount' and m.value=='78' for m in app.metric)
-    next(s for s in app.selectbox if s.label=='Comparison field').select('region').run(timeout=30)
-    next(s for s in app.selectbox if s.label=='Calendar grain').select('day').run(timeout=30)
+    next(s for s in app.selectbox if s.label=='Group by').select('region').run(timeout=30)
+    next(s for s in app.selectbox if s.label=='Time step').select('day').run(timeout=30)
     fresh=AppTest.from_file(APP).run(timeout=30)
     assert fresh.radio(key='universal-page').value=='Overview'
     fresh.radio(key='universal-page').set_value('Overview').run(timeout=30)
     assert not fresh.exception and not fresh.error
-    assert next(s for s in fresh.selectbox if s.label=='Comparison field').value=='region'
-    assert next(s for s in fresh.selectbox if s.label=='Calendar grain').value=='day'
+    assert next(s for s in fresh.selectbox if s.label=='Group by').value=='region'
+    assert next(s for s in fresh.selectbox if s.label=='Time step').value=='day'
     assert any(m.label=='Total amount' and m.value=='78' for m in fresh.metric)
 
 
@@ -163,4 +163,4 @@ def test_obsolete_metric_is_disclosed_without_blocking_quality_editor(app_worksp
     app=open_page('Quality & Preparation')
     assert not app.exception and not app.error
     assert any('Saved definitions need review' in w.value for w in app.warning)
-    assert any(t.label=='Search the column catalog' for t in app.text_input)
+    assert any(t.label=='Find a column' for t in app.text_input)

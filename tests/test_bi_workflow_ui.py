@@ -12,7 +12,7 @@ from insightpilot.universal.metrics import Metric
 from insightpilot.universal.visuals import ranked
 from insightpilot.universal.report import configuration
 from insightpilot.universal.ui_deliverables import business_report,report_definition,sections_from_investigation
-from insightpilot.universal.ui_workflow import PRIMARY,quality_findings,project_summary
+from insightpilot.universal.ui_workflow import PAGES,quality_findings,project_summary
 from insightpilot.universal.workspace_labels import catalog,metadata
 from test_universal_ui import app_workspace,open_page,APP
 from test_descriptive_analysis import unreviewed
@@ -37,9 +37,9 @@ def test_home_workflow_is_central_and_empty_state_leads_to_upload(tmp_path,monke
     monkeypatch.setenv('INSIGHTPILOT_WORKSPACE_ROOT',str(tmp_path/'projects'))
     app=AppTest.from_file(APP).run(timeout=30)
     assert app.radio(key='universal-page').value=='Workspace Home'
-    assert not any(r.key=='universal-page' for r in app.sidebar.radio)
-    assert all(page in app.radio(key='universal-page').options for page in PRIMARY)
-    widget(app,'button','Upload dataset').click().run(timeout=30)
+    assert any(r.key=='universal-page' for r in app.sidebar.radio)
+    assert len(app.radio(key='universal-page').options)==len(PAGES)
+    widget(app,'button','More ways to add data').click().run(timeout=30)
     assert app.radio(key='universal-page').value=='Data Hub'
     assert any(w.label=='Dataset files' for w in app.get('file_uploader'))
     assert not app.exception and not app.error
@@ -52,7 +52,7 @@ def test_central_project_creation_preserves_the_original_workspace(tmp_path,monk
     app=AppTest.from_file(APP).run(timeout=30)
     original=Path(app.session_state['universal-directory'])
     assert catalog(root)==[]
-    widget(app,'button','New Project').click().run(timeout=30)
+    widget(app,'button','Start over').click().run(timeout=30)
     assert original.parent==Path(app.session_state['universal-directory']).parent
     assert not catalog(root)
     widget(app,'button','Save Project').click().run(timeout=30)
@@ -74,7 +74,7 @@ def test_home_and_investigation_round_trip_preserve_shared_filters(app_workspace
         app.radio(key='universal-page').set_value(page).run(timeout=30)
         assert not app.exception and widget(app,'selectbox','Value 1').value=='East'
     assert app_workspace.info('orders')==before
-    assert any('6 selected / 12' in t.value for t in app.text)
+    assert any('6 of 12 rows' in t.value for t in app.markdown)
 
 
 def test_data_hub_exposes_actual_preview_and_explicit_handoffs(app_workspace):
@@ -83,9 +83,9 @@ def test_data_hub_exposes_actual_preview_and_explicit_handoffs(app_workspace):
     assert not app.exception
     preview=next(frame.value for frame in app.dataframe if 'order_id' in frame.value.columns)
     assert len(preview)==10 and list(preview.amount.astype(float))==list(range(1,11))
-    widget(app,'button','Explore data').click().run(timeout=30)
-    assert app.radio(key='universal-page').value=='Explore'
-    assert widget(app,'selectbox','Analysis table').value=='orders'
+    widget(app,'button','Open dashboard').click().run(timeout=30)
+    assert app.radio(key='universal-page').value=='Overview'
+    assert widget(app,'selectbox','Dataset').value=='orders'
 
 
 def test_quality_priorities_are_signals_and_never_approve_semantics(unreviewed,monkeypatch,tmp_path):
@@ -232,14 +232,14 @@ def test_explicit_date_basis_review_is_applied_once_without_repeated_configurati
     workspace=unreviewed[0].workspace
     monkeypatch.chdir(tmp_path);monkeypatch.setenv('INSIGHTPILOT_UNIVERSAL_WORKSPACE',str(workspace.directory))
     app=open_page('Quality & Preparation')
-    widget(app,'selectbox','Inspect field meaning and statistics').select('observed').run(timeout=30)
+    widget(app,'selectbox','Look at one column').select('observed').run(timeout=30)
     widget(app,'selectbox','Field role').select('date')
     widget(app,'text_input','Timestamp purpose').set_value('Synthetic observation date, explicitly reviewed.')
     widget(app,'text_input','Reviewed row grain').set_value('One synthetic source observation.')
     widget(app,'checkbox','Use this field as the shared date basis').check()
     widget(app,'checkbox','I confirm these field definitions and row grain').check()
     widget(app,'button','Approve field definition').click().run(timeout=30)
-    assert not app.exception and widget(app,'selectbox','Date basis').value=='observed'
+    assert not app.exception and widget(app,'selectbox','Date').value=='observed'
     working=Workspace(app.session_state['universal-directory'])
     assert working.info('facts')['semantics']['date_basis']=='observed'
     assert working.info('facts')['roles']=={'observed':'date'}
@@ -252,9 +252,9 @@ def test_quality_preparation_and_undo_round_trip_in_the_actual_widgets(app_works
     widget(app,'selectbox','Preparation column').select('region').run(timeout=30)
     widget(app,'button','Apply preparation to a new version').click().run(timeout=30)
     assert not app.exception and len(app_workspace.info('orders')['versions'])==2
-    widget(app,'selectbox','Version history / undo').set_value(0).run(timeout=30)
-    assert widget(app,'selectbox','Version history / undo').value==0
-    widget(app,'button','Activate selected version').click().run(timeout=30)
+    widget(app,'selectbox','Version').set_value(0).run(timeout=30)
+    assert widget(app,'selectbox','Version').value==0
+    widget(app,'button','Go back to this version').click().run(timeout=30)
     assert not app.exception and app_workspace.info('orders')['current']==before['current']
     assert app_workspace.info('orders')['source']==before['source']
 

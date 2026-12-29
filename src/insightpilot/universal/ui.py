@@ -16,8 +16,7 @@ import streamlit as st
 
 from . import advanced, assistant, visuals
 from .context import AnalysisContext, coverage
-from .story import interpretation, plan, label, format_value, calendar_grain
-from .sql_lab import SQLLab
+from .story import interpretation, label, format_value, calendar_grain
 from .engine import Engine, Filter, frame_of
 from .insights import discover
 from .investigation import proportion_change
@@ -29,7 +28,7 @@ from .statistics import categorical_association
 from .segmentation import cluster
 from .store import Workspace
 from .ui_data import data_hub, metric_editor, quality_editor
-from ..engine_settings import memory_limit, query_deadline
+from ..platform_support import IN_BROWSER
 from .ui_workflow import PAGES, active_scope, dataset_profile, explore_guidance, home, navigation
 
 
@@ -43,42 +42,36 @@ def draw(figure,key,*,select=False,result=None):
     kwargs={'on_select':'rerun','selection_mode':('points','box')} if select else {}
     event=st.plotly_chart(figure,width='stretch',key=key,theme=None,config={'displaylogo':False,
         'toImageButtonOptions':{'format':'png','scale':2}},**kwargs)
-    st.caption(st.session_state.get('analysis-caption',''))
-    active=st.session_state.get('_active-analysis')
-    if active and result and st.button('Save chart to report',key='ux-save-chart-'+key):
-        engine,metric=active
-        name=str(figure.layout.title.text or 'Chart')[:65]+' · '+result['evidence_id'][:8]
-        engine.workspace.save_object('block',name,{'analysis':configuration(engine,metric),'figure':figure.to_json(),'evidence':result})
-        st.success('Saved chart and calculation to the report evidence library.')
-    with st.expander('Chart data, save and export',expanded=False):
-        data=visuals.plotted_data(figure)
-        download('Download plotted values · CSV (formula-safe text)',safe_spreadsheet_frame(data).to_csv(index=False),
-                           key='data-'+key,file_name='chart-values.csv',mime='text/csv')
-        download('Download interactive HTML',figure.to_html(include_plotlyjs=True),key='html-'+key,
-                           file_name='insightpilot-chart.html',mime='text/html')
-        st.caption('Use the chart’s camera button for a PNG image. Expand with the Plotly toolbar; box-select supported bars to inspect records.')
+    with st.popover('Save or export chart'):
         active=st.session_state.get('_active-analysis')
         if active and result:
-            name=st.text_input('Finding or chart name',key='block-name-'+key,value=str(figure.layout.title.text or 'Chart'))
-            if st.button('Save chart and evidence to Reports',key='block-save-'+key):
+            title=str(figure.layout.title.text or 'Chart')
+            name=st.text_input('Chart name',key='block-name-'+key,value=title[:65]+' · '+result['evidence_id'][:8])
+            if st.button('Save chart to report',key='ux-save-chart-'+key,type='primary',width='stretch'):
                 engine,metric=active
                 engine.workspace.save_object('block',name,{'analysis':configuration(engine,metric),'figure':figure.to_json(),'evidence':result})
-                st.success('Saved this chart, executed evidence and analytical context.')
+                st.success('Saved. You will find it in Reports.')
+        download('Download values (CSV)',safe_spreadsheet_frame(visuals.plotted_data(figure)).to_csv(index=False),
+                           key='data-'+key,file_name='chart-values.csv',mime='text/csv',width='stretch')
+        # A self-contained page is several megabytes, so it is built only when someone downloads it.
+        page=figure.to_html(include_plotlyjs='cdn') if IN_BROWSER else lambda:figure.to_html(include_plotlyjs=True)
+        download('Download interactive chart (HTML)',page,key='html-'+key,file_name='insightpilot-chart.html',mime='text/html',width='stretch')
+        st.caption('For a picture, use the camera button on the chart.')
     return event
 
 
-def evidence(result,key=None):
+def evidence(result,key=None,framed=True):
     # Two visuals can run the identical query, so callers that draw several pass their own key.
-    with st.expander('Inspect calculations and provenance'):
+    with st.expander('How this was calculated') if framed else st.container():
         st.code(result['sql'],language='sql')
-        st.json(result)
+        st.json(result,expanded=False)
         download('Download evidence JSON',json.dumps(result,default=str,indent=2),
                            file_name='analysis-evidence.json',mime='application/json',key='ev-'+(key or result['evidence_id']))
 
 
 def sidebar_filters(workspace,table,report):
     filters=[]
-    with st.sidebar.expander('Shared analysis filters',expanded=st.session_state.get('ux-show-filters',False)):
+    with st.sidebar.expander('Filters',expanded=st.session_state.get('ux-show-filters',False)):
         tag=workspace.info(table)['current']
         epoch_key='universal-filter-epoch-'+tag
         epoch=st.session_state.get(epoch_key,0)
@@ -159,57 +152,15 @@ def missing_date_basis(report):
     return 'No recognized date field is available. Convert explicit slash or text dates in Quality & Preparation first.'
 
 
-def executive(engine,report,metric,scope):
-    st.subheader(metric.name+' · '+engine.table)
-    result=engine.metric(metric); values=dict(zip(result['columns'],result['rows'][0]))
-    a,b,c=st.columns(3)
-    a.metric('Selected rows',f'{values["records"]:,}')
-    b.metric(metric.name,format_value(values['value']),help=metric.description)
-    c.metric('Defined fields',f'{sum(v!="unassigned" for v in engine.info["roles"].values())} / {len(engine.info["columns"])}')
-    st.write(metric.description)
-    st.caption(metric.units+' · '+metric.limitations)
-    st.caption('Row grain: '+engine.info['grain'])
-    if metric.components:
-        components=[]
-        for part,formula in metric.components.items():
-            components.append({'Component':part,'Formula':formula,'Value':values[part]})
-        st.dataframe(pd.DataFrame(components),hide_index=True,width='stretch')
-        st.caption('Eligible denominator: '+(metric.denominator or 'Review the denominator formula above. Zero denominators are unavailable.'))
-    charts=plan(engine,report,metric)
-    if engine.context.date_basis and not any(c['kind']=='trend' for c in charts):
-        st.info('Time view withheld: this date basis has fewer than two observed periods at the chosen grain, or has no usable ISO dates. Choose a finer calendar grain or review date conversion in Quality & Preparation.')
-    if not engine.info.get('semantics',{}).get('reviewed'):
-        st.info('Review what one row represents, field roles, units and timestamp purposes in Quality & Preparation. Record counts describe structure; they do not establish business KPIs.')
-    if not charts:
-        st.info('Choose a comparison field or a reviewed date basis in the sidebar, or define a measure in the metric dictionary. InsightPilot does not infer a business objective from column order.')
-        st.dataframe(pd.DataFrame([{'Field':x['column'],'Type':x['inferred_type'],'Distinct':x['distinct'],'Missing':x['missing']} for x in report['columns']]),hide_index=True,width='stretch')
-    for index,chart in enumerate(charts):
-        field=chart['field']
-        if chart['kind']=='trend':
-            item=engine.trend(field,metric,engine.context.time_grain); figure=visuals.trend(item,chart['title'],metric.units)
-        elif chart['kind']=='ranked':
-            item=engine.groups(field,metric); figure=visuals.ranked(item,chart['title'],metric.units)
-        else:
-            item=engine.distribution(field); figure=visuals.histogram(item,chart['title'])
-        draw(figure,'overview-'+scope+str(index),result=item)
-        st.write(interpretation(item,metric,field)); evidence(item)
-    findings=discover(engine,engine.context.comparison,metric,engine.context.date_basis)
-    if findings:
-        st.subheader('Evidence to investigate')
-    for item in findings:
-        with st.container(border=True):
-            st.write('**'+item['finding']+'**'); st.caption(item['context'])
-            st.write(item['investigation']); st.caption(item['limitations'])
-            with st.expander('Finding evidence'): st.json(item['evidence'])
-    evidence(result)
-    record_view(engine,scope)
-
-
 def explorer(engine,report,metric,scope):
     explore_guidance(engine,report)
     numeric,dates,dims=fields(report)
-    options=['Ranked groups','Numeric distribution','Numeric relationship','Calendar trend','Distribution by group','Two-dimensional counts','Composition & Pareto','Records']
-    choice=st.selectbox('What would you like to understand?',options,key='explore-chart-type')
+    options=['Pivot table','Ranked groups','Numeric distribution','Numeric relationship','Calendar trend','Distribution by group','Two-dimensional counts','Composition & Pareto','Records']
+    default={} if st.session_state.get('explore-chart-type') in options else {'index':1}
+    choice=st.selectbox('What would you like to understand?',options,key='explore-chart-type',**default)
+    if choice=='Pivot table':
+        from .ui_pivot import pivot_view
+        pivot_view(engine,metric,scope,evidence,dims); return
     if choice=='Composition & Pareto':
         from .ui_concentration import concentration_view
         concentration_view(engine,metric,scope,draw,evidence,preferred=engine.context.comparison or (dims[0] if dims else None))
@@ -500,6 +451,14 @@ def reports(engine,report,metric,scope):
     st.caption('HTML is self-contained and can be printed to PDF in your browser. No native PDF renderer or native Power BI report generation is claimed. Power BI preparation exports the current selection and its metric dictionary below.')
 
 
+def measure_list(workspace,table,info):
+    dictionary=[]
+    for definition in [Metric('Records')]+load_metrics(workspace,table):
+        try: dictionary.append(definition.dictionary(info))
+        except ValueError as exc: dictionary.append(asdict(definition)|{'validation':'Needs review: '+str(exc),'components':{}})
+    st.markdown('**All measures**'); st.dataframe(pd.DataFrame(dictionary).drop(columns=['components']),hide_index=True,width='stretch')
+
+
 def _main():
     pending=st.session_state.pop('pending-view-layout',None)
     if pending:
@@ -507,30 +466,38 @@ def _main():
         for key,value in pending.get('presets',{}).items(): st.session_state[key]=value
     from .ui_workspaces import choose_workspace,project_actions
     from .workspace_labels import table_labels
+    menu=st.sidebar.container()      # the menu stays above the project and analysis settings
     workspace,actions=choose_workspace();directory=workspace.directory
     names=list(workspace.tables())
-    page=navigation(workspace)
+    page=navigation(workspace,menu)
     if not names:
         with actions:project_actions(workspace)
         if page=='Workspace Home':home(workspace)
         elif page=='Data Hub':data_hub(workspace)
-        else:st.info('Import a dataset in Data Hub to begin. This temporary project has no active dataset.')
+        else:
+            from .ui_setup import load_sample,quick_upload
+            st.info('This page needs data. Add a file, or look around with the sample.')
+            quick_upload(workspace,'empty-upload')
+            if st.button('Try with sample data',type='primary',key='empty-sample'):load_sample(workspace)
         return
     tag=hashlib.sha256(str(workspace.directory).encode()).hexdigest()[:8]
     labels=table_labels(workspace)
     requested=st.session_state.pop('ux-pending-table',None)
     if requested in names:st.session_state['universal-table-'+tag]=requested
-    table=st.sidebar.selectbox('Analysis table',names,format_func=labels.get,key='universal-table-'+tag)
+    st.sidebar.markdown('<div class="ip-side">What you are analysing</div>',unsafe_allow_html=True)
+    table=st.sidebar.selectbox('Dataset',names,format_func=labels.get,key='universal-table-'+tag)
     info=workspace.info(table)
     with st.spinner('Profiling the active data version…'):
         report=dataset_profile(str(workspace.directory),table,info['current'])
     semantics=info.get('semantics',{})
     report=report|{'approved_roles':info['roles'],'date_basis':semantics.get('date_basis')}
-    if info['source']['origin']=='synthetic' and page!='Workspace Home': st.warning('SYNTHETIC DATA · Software validation only; no business findings are implied.')
+    if info['source']['origin']=='synthetic' and page!='Workspace Home': st.caption('SYNTHETIC DATA · This dataset is invented for practice.')
+    measure_slot=st.sidebar.container()
     state=tag+'-'+table+'-'+info['current']
     saved=workspace.saved_objects('view')
-    with st.sidebar.expander('Saved analyses'):
-        view=st.selectbox('Saved view',[None]+list(saved),format_func=lambda v:'Choose a view' if v is None else v,key='view-picker-'+state)
+    saved_slot=st.sidebar.container()
+    with saved_slot.expander('Saved views') if saved else st.container():
+        view=None if not saved else st.selectbox('Saved view',[None]+list(saved),format_func=lambda v:'Choose a view' if v is None else v,key='view-picker-'+state)
         if view and st.button('Restore saved view'):
             restored,m=replay(workspace,saved[view]['analysis'])
             if restored.table!=table or restored.info['current']!=info['current']:
@@ -550,12 +517,12 @@ def _main():
     if pending_basis in st.session_state:
         selected_basis=st.session_state.pop(pending_basis)
         if selected_basis in dates:st.session_state['basis-'+widget]=selected_basis
-    date_basis=st.sidebar.selectbox('Date basis',dates,index=dates.index(current.date_basis) if current.date_basis in dates else 0,
-        key='basis-'+widget,format_func=lambda x:'No time analysis' if x is None else x+' · '+semantics['date_purposes'][x])
+    date_basis=st.sidebar.selectbox('Date',dates,index=dates.index(current.date_basis) if current.date_basis in dates else 0,
+        key='basis-'+widget,format_func=lambda x:'No date' if x is None else x,help='The date used for trends and comparisons.')
     _,_,dims=fields(report)
-    comparison=st.sidebar.selectbox('Comparison field',[None]+dims,index=([None]+dims).index(current.comparison) if current.comparison in dims else 0,
-        key='comparison-'+widget,format_func=lambda x:'No grouping selected' if x is None else x)
-    grain=st.sidebar.selectbox('Calendar grain',['day','week','month','quarter','year'],index=['day','week','month','quarter','year'].index(current.time_grain),key='grain-'+widget,disabled=not date_basis)
+    comparison=st.sidebar.selectbox('Group by',[None]+dims,index=([None]+dims).index(current.comparison) if current.comparison in dims else 0,
+        key='comparison-'+widget,format_func=lambda x:'No group' if x is None else x)
+    grain=st.sidebar.selectbox('Time step',['day','week','month','quarter','year'],index=['day','week','month','quarter','year'].index(current.time_grain),key='grain-'+widget,disabled=not date_basis)
     context=AnalysisContext(date_basis,grain,comparison).validate(info)
     report['date_basis']=date_basis
     if page in ('Quality & Preparation','Investigate','Advanced') and coverage(info,report)['date_ambiguity'] and not date_basis: st.info(coverage(info,report)['notice'])
@@ -576,36 +543,41 @@ def _main():
     pending=st.session_state.pop('select-new-metric-'+str(workspace.directory)+'-'+table,None)
     if pending:
         st.session_state['metric-'+widget]=next((i for i,m in enumerate(metrics) if m.name==pending),default)
-    index=st.sidebar.selectbox('Analysis metric',list(range(len(metrics))),index=default,format_func=lambda i:metrics[i].name,key='metric-'+widget)
+    index=measure_slot.selectbox('Measure',list(range(len(metrics))),index=default,format_func=lambda i:'Number of rows' if metrics[i].name=='Records' else metrics[i].name,key='metric-'+widget,
+        help='The number every page works with. Add your own in Check & clean.')
     metric=metrics[index]; metric.compile(info['columns'],info['roles'])
     workspace.save_analysis_defaults(table,context.dictionary(),metric.name)
     if invalid: st.warning('Saved definitions need review after schema/role changes: '+'; '.join(invalid))
-    if len(metrics)>2 and index==0 and not preferred:
-        st.info('Several metric definitions are available. Choose the one that answers your question; record counts describe structure.')
     description=f'{table} · {engine.count():,} selected / {info["rows"]:,} rows · {metric.name} ({metric.units})'
     st.session_state['analysis-caption']=description+' · date: '+str(date_basis)+' · filters: '+(repr([(f.column,f.operator,f.value) for f in filters]) if filters else 'all rows')
     st.session_state['_active-analysis']=(engine,metric)
     with actions:project_actions(workspace)
-    with st.sidebar.expander('Save this analysis'):
+    with st.sidebar.expander('Save this view'):
         name=st.text_input('View name',key='view-name-'+state)
         if st.button('Save view and layout'):
             presets={key:st.session_state[key] for key in ('explore-chart-type','explore-groupby','explore-top') if key in st.session_state}
             workspace.save_object('view',name,{'analysis':configuration(engine,metric),'layout':{'page':page,'comparison':comparison,'presets':presets}})
             st.success('Saved metric, date basis, filters, grouping, source version and page.')
     scope=hashlib.sha256((str(workspace.directory)+info['current']+repr(filters)+repr(metric)+repr(context)).encode()).hexdigest()[:16]
-    if page=='Workspace Home':home(workspace);return
-    active_scope(engine,metric)
+    if page=='Workspace Home':home(workspace,table,report);return
     if page=='Data Hub': data_hub(workspace,active_table=table,profile=report); return
+    if page=='Automatic Analysis':
+        from .ui_auto import automatic_page
+        automatic_page(workspace,table); return
+    if not semantics.get('reviewed') and page in ('Overview','Explore','BI Studio','Investigate'):
+        from .ui_setup import setup_card
+        setup_card(workspace,table,report)
+    active_scope(engine,metric)
     if page=='Quality & Preparation':
-        quality_editor(workspace,table,report); metric_editor(workspace,table)
-        dictionary=[]
-        for definition in [Metric('Records')]+load_metrics(workspace,table):
-            try: dictionary.append(definition.dictionary(info))
-            except ValueError as exc: dictionary.append(asdict(definition)|{'validation':'Needs review: '+str(exc),'components':{}})
-        st.subheader('Metric dictionary'); st.dataframe(pd.DataFrame(dictionary).drop(columns=['components']),hide_index=True,width='stretch'); return
-    if page=='Overview': executive(engine,report,metric,scope)
+        quality_editor(workspace,table,report,measures=lambda:measure_list(workspace,table,info)); return
+    if page=='Overview':
+        from .ui_dashboard import dashboard
+        view=dashboard(engine,report,metric,scope,draw,evidence,fields(report)[2])
+        with st.expander('Rows behind this dashboard'): record_view(view,scope)
     elif page=='Explore': explorer(engine,report,metric,scope)
-    elif page=='SQL Lab': sql_page(engine,report,metric,scope)
+    elif page=='SQL Lab':
+        from .ui_sql import sql_page
+        sql_page(engine,metric,scope,draw,evidence,fields(report)[2])
     elif page=='Advanced':
         mode=st.selectbox('Advanced workflow',['Statistical and analytical methods','Investigate a change','Event sequence and process'])
         if mode=='Investigate a change': investigation(engine,report,metric,scope)
@@ -614,16 +586,13 @@ def _main():
     elif page=='AI Analyst': analyst(engine,report,metric,scope)
     elif page=='BI Studio':
         from .ui_bi import bi_studio
-        bi_studio(engine,report,metric,scope,draw,evidence)
+        bi_studio(engine,report,metric,scope,draw,evidence,fields(report)[2])
     elif page=='Investigate':
         from .ui_deliverables import investigation_brief
         brief,compare=st.tabs(['Question & evidence','Compare & break down'])
         with brief:investigation_brief(engine,metric)
         with compare:investigation(engine,report,metric,scope)
     else:
-        if st.radio('Reports view',['Report builder','Automatic analysis'],horizontal=True,key='reports-view')=='Automatic analysis':
-            from .ui_auto import automatic_page
-            automatic_page(workspace,table); return
         from .ui_deliverables import report_builder
         report_builder(engine,metric)
         with st.expander('Quick selection report and manifest replay'):
@@ -646,88 +615,6 @@ def main():
         st.warning(f'The external service request could not complete ({status}). Local deterministic analysis remains available.')
     except (OSError, duckdb.Error) as exc:
         st.error('The local data operation could not complete: '+str(exc)[:600])
-
-
-def sql_page(engine,report,metric,scope):
-    from streamlit_ace import st_ace
-    lab=SQLLab(engine)
-    st.subheader('SQL Lab')
-    st.caption(f'One read-only SELECT or CTE over the sources below. Active filters are applied before SQL. Unique-key relationships are required for joins. Up to {memory_limit()} of memory before using disk, a {query_deadline(10,engine.info["rows"]):,.0f}-second execution budget on this table, bounded result pages.')
-    with st.expander('Available sources and columns',expanded=True): st.json(lab.catalog())
-    if st.session_state.get('sql-next-mode'):
-        st.session_state['sql-mode']=st.session_state.pop('sql-next-mode')
-    mode=st.radio('Query mode',['Guided builder','SQL editor'],horizontal=True,key='sql-mode')
-    seed='SELECT * FROM "'+engine.table.replace('"','""')+'" LIMIT 100'
-    loaded=st.session_state.get('sql-loaded-'+engine.table,seed)
-    saved=engine.workspace.saved_objects('query')
-    with st.expander('Saved queries'):
-        name=st.selectbox('Named query',[None]+list(saved))
-        if name and st.button('Reopen query with its saved context'):
-            restored,query=lab.reopen(name)
-            st.session_state['sql-loaded-'+engine.table]=query
-            st.session_state['sql-reopened-'+engine.table]=saved[name]
-            st.session_state['sql-next-mode']='SQL editor'; st.rerun()
-    if mode=='Guided builder':
-        rel=st.selectbox('Join a validated dimension',[None]+list(lab.relationships),format_func=lambda x:'Single table' if x is None else x)
-        columns=list(engine.info['columns'])
-        if rel:
-            right=lab.relationships[rel]['right']; columns += [right+'.'+c for c in engine.workspace.columns(right)]
-            st.caption(json.dumps(lab.relationships[rel]))
-        default=[engine.context.comparison] if engine.context.comparison else []
-        groups=st.multiselect('Group by dimensions',columns,default=default,max_selections=3)
-        by_time=st.checkbox('Group by shared date basis',disabled=not engine.context.date_basis)
-        limit=st.number_input('Result limit',1,5000,100)
-        descending=st.checkbox('Order metric descending',True)
-        query=lab.guided(metric,groups,date=engine.context.date_basis if by_time else None,
-                         grain=engine.context.time_grain,relationship=rel,top=int(limit),descending=descending)
-        st.code(query,language='sql'); st.caption('Metric: '+metric.formula+' · filters: '+repr(engine.filters))
-        if st.button('Edit generated SQL'):
-            st.session_state['sql-loaded-'+engine.table]=query; st.session_state['sql-next-mode']='SQL editor'; st.rerun()
-    else:
-        query=st_ace(value=loaded,language='sql',theme='tomorrow_night',font_size=15,wrap=True,auto_update=True,key='sql-ace-'+hashlib.sha256(loaded.encode()).hexdigest()[:10]) or loaded
-        with st.expander('Accessible plain-text editor'):
-            use_plain=st.checkbox('Use plain-text input')
-            plain=st.text_area('SQL query',value=query,height=200,key='sql-plain-'+engine.table)
-            if use_plain: query=plain
-        st.caption('Syntax highlighting, line numbers and keyboard editing. Unknown functions, table functions, recursive queries, cross-workspace reads and writes are rejected.')
-    reopened=st.session_state.get('sql-reopened-'+engine.table)
-    use_saved=st.checkbox('Run using reopened query’s saved filters and version',value=True) if reopened else False
-    active=SQLLab(replay(engine.workspace,reopened['analysis'])[0]) if use_saved else lab
-    if use_saved: st.caption('Saved query context: '+json.dumps(reopened['analysis']['filters'],default=str)+' · '+reopened['analysis']['version'])
-    page=st.number_input('SQL result page',min_value=1,max_value=1001,value=1)
-    size=st.selectbox('Rows per page',[100,500,1000,5000])
-    run,explain=st.columns(2)
-    if explain.button('Explain validated query'):
-        item=active.execute(query,explain=True)
-        st.code('\n'.join(str(r[-1]) for r in item['rows'])); evidence(item)
-    if run.button('Run query',type='primary'):
-        item=active.execute(query,page=int(page)-1,size=size)
-        st.session_state['sql-result-'+scope]=item
-    result=st.session_state.get('sql-result-'+scope)
-    if result:
-        if result.get('user_sql')!=query.strip().removesuffix(';'):
-            st.warning('These results belong to the previously executed query. Run the current SQL to refresh its table, chart and evidence.')
-        st.dataframe(frame_of(result),hide_index=True,width='stretch')
-        st.caption(f'{len(result["rows"]):,} displayed rows · more rows: {result["truncated"]} · {result["elapsed_seconds"]:.3f} s. Pagination needs a stable ORDER BY for repeatable pages.')
-        download('Download query result page CSV',csv_export(result),file_name='query-results.csv')
-        download('Download query result page Excel',excel_export(result),file_name='query-results.xlsx')
-        evidence(result)
-        data=frame_of(result)
-        if len(data.columns)>=2 and len(data):
-            x=st.selectbox('Result chart dimension',list(data.columns))
-            numeric=list(data.select_dtypes(include='number').columns)
-            if numeric:
-                y=st.selectbox('Result chart value',numeric)
-                kind=st.selectbox('Result chart type',['Bar','Line','Scatter'])
-                fig={'Bar':px.bar,'Line':px.line,'Scatter':px.scatter}[kind](data,x=x,y=y,color_discrete_sequence=[visuals.TEAL])
-                draw(visuals.style(fig,y+' by '+x+' · SQL result',x,y),'sql-chart-'+scope,result=result)
-        block_name=st.text_input('Report table block name')
-        if st.button('Save query result to Reports'):
-            engine.workspace.save_object('block',block_name,{'analysis':configuration(active.engine,metric),'evidence':result})
-            st.success('Saved query result and execution evidence.')
-    name=st.text_input('Save query as')
-    if st.button('Validate and save named query'):
-        active.save(name,query,metric); st.success('Saved validated SQL and its version-bound filter context.')
 
 
 def process_page(engine,scope):

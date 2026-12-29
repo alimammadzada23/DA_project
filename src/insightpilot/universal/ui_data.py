@@ -28,14 +28,13 @@ ROLES=['unassigned','date','identifier','customer','product','transaction','reve
 
 def data_hub(workspace,active_table=None,profile=None):
     from .ui_workflow import dataset_overview
-    st.subheader('Import and organize related tables')
-    st.caption('Add data or inspect a dataset. Source files, previous versions and separate table identities are retained.')
     message_key='universal-import-messages-'+str(workspace.directory)
     for level,message in st.session_state.pop(message_key,[]):getattr(st,level)(message)
     mode_key='ux-data-mode-'+str(workspace.directory)
     pending=st.session_state.pop('ux-data-mode-pending-'+str(workspace.directory),None)
     if pending:st.session_state[mode_key]=pending
-    mode=st.radio('Data Hub view',['Upload datasets','Dataset library'],horizontal=True,key=mode_key)
+    mode=st.radio('Data Hub view',['Upload datasets','Dataset library'],horizontal=True,key=mode_key,label_visibility='collapsed',
+        format_func={'Upload datasets':'Add new data','Dataset library':'Datasets in this project'}.get)
     if mode=='Upload datasets':
         _import_datasets(workspace,message_key)
         return
@@ -45,10 +44,9 @@ def data_hub(workspace,active_table=None,profile=None):
         return
     recent=st.session_state.get('ux-last-import-'+str(workspace.directory))
     names=list(tables);preferred=recent if recent in names else active_table if active_table in names else names[0]
-    inspect=st.selectbox('Inspect a dataset',names,index=names.index(preferred),format_func=lambda name:tables[name]['source'].get('filename',name)+' · '+name)
-    st.caption('Previewing a dataset does not change the active analysis. Use an action below to open that dataset in the selected workflow.')
+    inspect=st.selectbox('Inspect a dataset',names,index=names.index(preferred),format_func=lambda name:tables[name]['source'].get('filename',name)+' · '+name) if len(names)>1 else names[0]
     dataset_overview(workspace,inspect,profile if inspect==active_table else None,new=inspect==recent)
-    with st.expander('Dataset catalog and relationships'):
+    with st.expander('All datasets and how they relate'):
         st.subheader('Table catalog')
         st.dataframe(pd.DataFrame([{'table':k,'rows':v['rows'],'fields':len(v['columns']),
             'source':v['source']['origin'],'grain':v['grain'],'versions':len(v['versions']),'original file':v['source']['filename'],'imported at':v['created_at']} for k,v in tables.items()]),hide_index=True,width='stretch')
@@ -127,7 +125,7 @@ def _detection_message(report):
 
 def _import_from_path(workspace,message_key):
     key=message_key+'-path'
-    st.caption('Import by path, with no browser upload or 512 MB limit. A folder with several files of the same structure becomes one table with a source_file column. Files are copied into the project, so your originals are not changed.')
+    st.caption('Import by path, with no browser upload or 1 GB limit. A folder with several files of the same structure becomes one table with a source_file column. Files are copied into the project, so your originals are not changed.')
     location=st.text_input('File or folder path',key=key,placeholder='~/Downloads/online_retail_II.xlsx')
     if not location.strip():return
     try:found=scan_source(location)
@@ -180,7 +178,6 @@ def _import_from_path(workspace,message_key):
 
 
 def _import_datasets(workspace,message_key):
-    st.markdown('### Upload a dataset')
     tabs=st.tabs(['Files','File or folder on this Mac','Local databases','HTTP API','PostgreSQL','Event logs'])
     with tabs[0]:
         files=st.file_uploader('Dataset files',type=['csv','tsv','xlsx','parquet','json','jsonl','ndjson'],accept_multiple_files=True,key=message_key+'-files')
@@ -224,7 +221,7 @@ def _import_datasets(workspace,message_key):
                 finally: path.unlink(missing_ok=True)
             st.session_state[message_key]=messages
             st.rerun()
-        st.caption('CSV/TSV, flat Parquet, JSON and Excel stream into DuckDB. Up to 100 million rows and 1,000 columns; browser uploads are limited to 512 MB per file; use File or folder on this Mac for anything larger. '
+        st.caption('CSV/TSV, flat Parquet, JSON and Excel stream into DuckDB. Up to 100 million rows and 1,000 columns; browser uploads are limited to 1 GB per file; use File or folder on this Mac for anything larger. '
                    'JSON must be a flat array; JSON Lines uses one object per line. '
                    'Malformed input is rejected atomically, with its original file and a rejection receipt retained.')
     with tabs[1]:_import_from_path(workspace,message_key)
@@ -322,84 +319,53 @@ def relationship_editor(workspace):
     with st.expander('Relationship evidence'): st.json(relation)
 
 
-def quality_editor(workspace,table,report):
+OPERATIONS={'numeric':'Turn text into numbers','date':'Turn text into dates','date_parts':'Build a date from year, month and day','trim':'Remove spaces around values',
+    'nullify':'Treat a value as empty','deduplicate':'Remove exact duplicate rows','rename':'Rename a column','select':'Keep only some columns','fill_missing':'Fill empty values'}
+
+
+AUTOMATIC_FIX_ROWS=1_000_000
+
+
+def suggested_fixes(workspace,table,automatic=False):
+    """Find safe fixes on request, show each one, and apply the chosen ones as one version."""
+    from . import cleaning
+    info=workspace.info(table);version=info['current'];key='fixes-'+version
+    if automatic:
+        # Right after an import: show the card only when there is something to fix.
+        if key not in st.session_state and info['rows']<=AUTOMATIC_FIX_ROWS:
+            with st.spinner('Checking formats…'):st.session_state[key]=cleaning.suggest(workspace,table)
+        if not st.session_state.get(key,([],[]))[0]:return
+        st.subheader('Some values need a small fix first')
+    else:st.markdown('**Suggested fixes**')
+    if not automatic and st.button('Look for fixes',key='find-fixes-'+table,type='primary' if key not in st.session_state else 'secondary'):
+        with st.spinner('Checking every column…'):st.session_state[key]=cleaning.suggest(workspace,table)
+    if key not in st.session_state:st.caption('Finds extra spaces, words that mean “empty”, numbers with currency or comma formats, mixed yes/no spellings and dates in other formats.');return
+    fixes,decisions=st.session_state[key]
+    if fixes:
+        frame=pd.DataFrame([{'Fix':True,'Column':f['column'],'Change':f['change'],'Rows':f['rows'],'Why':f['why']} for f in fixes])
+        chosen=st.data_editor(frame,hide_index=True,width='stretch',disabled=['Column','Change','Rows','Why'],key='fix-table-'+version)
+        steps=[f['step'] for f,use in zip(fixes,chosen.Fix) if use]
+        if st.button(f'Apply {len(steps)} fix'+('' if len(steps)==1 else 'es'),type='primary',disabled=not steps,key='apply-fixes-'+table):
+            cleaning.apply(workspace,table,steps);st.session_state['clean-message']=f'{len(steps)} fixes applied as a new version. Undo them under History & undo.';st.rerun()
+    else:st.success('Nothing needs fixing: no extra spaces, odd number or date formats, or words that mean “empty”.')
+    if decisions:
+        st.markdown('**You decide**');st.dataframe(pd.DataFrame(decisions,columns=['Column','What was found','Rows','What to do']),hide_index=True,width='stretch')
+
+
+def quality_editor(workspace,table,report,measures=None):
     info=workspace.info(table)
+    from . import cleaning
+    from .ui_setup import setup_card
     from .ui_workflow import quality_overview
-    quality_overview(report,info)
-    st.subheader('Understand every field')
-    st.write(f'{report["rows"]:,} rows · {len(report["columns"])} fields · {report["exact_duplicate_rows"]:,} exact duplicate rows retained')
-    query=st.text_input('Search the column catalog')
-    catalog=[{'Field':c['column'],'Type hypothesis':c['inferred_type'],'Missing':c['missing'],
-        'Distinct':c['distinct'],'Missing markers?':c['potential_missing_markers'],'Finite numbers':c['numeric_values'],'ISO dates':c['recognized_dates']}
-        for c in report['columns']
-        if query.lower() in c['column'].lower()]
-    st.dataframe(pd.DataFrame(catalog),hide_index=True,width='stretch')
-    st.info(report['semantic_notice'])
-    st.caption('Basic descriptive statistics on verified numeric fields and grouped record counts need no semantic approval. Review business metrics, units, outcomes and date meanings when those interpretations are needed.')
-    for warning in info.get('import_warnings',[]):st.warning(warning+' Original bytes and this table remain intact; re-import with an explicit separator if appropriate.')
-    col=st.selectbox('Inspect field meaning and statistics',info['columns'])
-    detail=next(c for c in report['columns'] if c['column']==col)
-    for hypothesis in detail['candidates']:
-        st.write('**Possible '+hypothesis['role']+'** · '+hypothesis['confidence']+'. '+hypothesis['basis'])
-    if detail['key_candidate']: st.caption('Values are unique and nonmissing in this version; business key identity still needs confirmation.')
-    if detail['statistics']:
-        st.dataframe(pd.DataFrame(detail['statistics'].items(),columns=['Statistic','Value']),hide_index=True,width='stretch')
-    with st.expander('Review this field and row grain'):
-        sem=info.get('semantics',{})
-        with st.form('field-review-'+table+'-'+col):
-            role=st.selectbox('Field role',ROLES,index=ROLES.index(info['roles'].get(col,'unassigned')))
-            unit=st.text_input('Field units / currency',sem.get('units',{}).get(col,''))
-            purpose=st.text_input('Timestamp purpose',sem.get('date_purposes',{}).get(col,''))
-            grain=st.text_input('Reviewed row grain',info['grain'])
-            basis=st.checkbox('Use this field as the shared date basis',value=sem.get('date_basis')==col)
-            reviewed=st.checkbox('I confirm these field definitions and row grain')
-            apply=st.form_submit_button('Approve field definition')
-        if apply:
-            if not reviewed: st.warning('Confirm the definitions before approval.')
-            else:
-                roles=info['roles']|{col:role}; units=sem.get('units',{})|{col:unit}; purposes=sem.get('date_purposes',{})|{col:purpose}
-                selected=col if basis else None if sem.get('date_basis')==col else sem.get('date_basis')
-                workspace.approve_semantics(table,roles,grain,units=units,date_purposes=purposes,date_basis=selected)
-                st.session_state['ux-date-basis-'+str(workspace.directory)+'-'+table]=selected
-                st.rerun()
-    with st.expander('Dataset understanding report'):
-        st.write(report['understanding']['type_hypothesis'])
-        st.write(report['understanding']['row_grain_hypothesis'])
-        st.write('Row grain: '+info['grain'])
-        st.write('**Possible analyses**'); st.markdown('\n'.join('- '+v for v in report['possible_analyses']))
-        st.write('**Definitions and limitations**'); st.markdown('\n'.join('- '+v for v in report['unsupported_without_definitions']))
-        date_fields={c['column']:c['date_range'] for c in report['columns'] if 'date_range' in c}
-        if date_fields:
-            st.write('**Observed date coverage**')
-            for field,(start,end) in date_fields.items(): st.write(f'{field}: {start} to {end}. Source completeness is not inferred.')
-    with st.expander('Review and correct semantic roles'):
-        suggestions=safe_role_suggestions(report,info)
-        st.caption('The editor prefills generic measure/category suggestions from automatic profiling. Review several together, confirm the row grain and save once. Suggestions do not approve units, financial meanings, outcomes or dates; nothing is saved until you confirm.')
-        with st.form('universal-roles-'+str(workspace.directory)+'-'+table):
-            grain=st.text_input('What does one row represent?',info['grain'])
-            semantics=info.get('semantics',{})
-            frame=pd.DataFrame({'column':info['columns'],'role':[suggestions.get(c,info['roles'].get(c,'unassigned')) for c in info['columns']],
-                'units':[semantics.get('units',{}).get(c,'') for c in info['columns']],
-                'date purpose':[semantics.get('date_purposes',{}).get(c,'') for c in info['columns']]})
-            changed=st.data_editor(frame,hide_index=True,disabled=['column'],width='stretch',
-                column_config={'role':st.column_config.SelectboxColumn('Role to review',options=ROLES,required=True)})
-            date_options=[None]+[c['column'] for c in report['columns'] if c['recognized_dates']]
-            basis=st.selectbox('Default analytical date basis',date_options,
-                index=date_options.index(semantics.get('date_basis')) if semantics.get('date_basis') in date_options else 0,
-                format_func=lambda x:'No date basis selected' if x is None else x)
-            st.caption('Describe each timestamp separately: observation, transaction, completion, ingestion, scheduled or another event. A trend never silently chooses the first timestamp.')
-            approved=st.checkbox('I have reviewed the row grain, field definitions and units.')
-            submitted=st.form_submit_button('Save reviewed definitions')
-        if submitted:
-            if not approved: st.warning('Review the definitions before approval.')
-            elif not grain.strip() or grain.startswith('Unconfirmed'):st.warning('Describe what one row represents before approving business definitions. Basic descriptive statistics are already available without this approval.')
-            else:
-                workspace.approve_semantics(table,dict(zip(changed.column,changed.role)),grain,
-                    units=dict(zip(changed.column,changed.units)),date_purposes=dict(zip(changed.column,changed['date purpose'])),date_basis=basis)
-                st.session_state['ux-date-basis-'+str(workspace.directory)+'-'+table]=basis
-                st.rerun()
-    with st.expander('Prepare data reversibly',expanded=True):
-        operation=st.selectbox('Preparation operation',['numeric','date','date_parts','trim','nullify','deduplicate','rename','select','fill_missing'])
+    message=st.session_state.pop('clean-message',None)
+    if message:st.success(message)
+    problems,fix,meaning,measure_tab,history=st.tabs(['Problems found','Fix & clean','Columns','Measures','History & undo'])
+    with problems:quality_overview(report,info)
+    with fix:
+        for warning in info.get('import_warnings',[]):st.warning(warning)
+        suggested_fixes(workspace,table)
+        st.divider();st.markdown('**Change one thing yourself**')
+        operation=st.selectbox('Preparation operation',list(OPERATIONS),format_func=OPERATIONS.get)
         col=st.selectbox('Preparation column',info['columns'],key='prepare-column-'+table)
         spec={'kind':operation,'column':col}
         if operation=='numeric':
@@ -420,24 +386,97 @@ def quality_editor(workspace,table,report):
             if other: spec['condition']={'column':other,'value':st.text_input('Value of '+other,key='fill-condition-value-'+table)}
             spec['indicator']=st.checkbox(f'Add {col}_was_missing (1 where the value was missing)',key='fill-indicator-'+table)
             st.caption('Median and mean need a numeric column; mode ties go to the smallest value. Filled row IDs are kept in a ledger.')
-        st.caption('A new version is created. Source values and earlier versions remain available. Invalid conversions become NULL with original values and row references in a separate error ledger. Roles must be reviewed again after preparation.')
-        if st.button('Apply preparation to a new version'):
-            workspace.transform(table,spec); st.rerun()
-    versions=info['versions']
-    version=st.selectbox('Version history / undo',list(range(len(versions))),index=next(i for i,v in enumerate(versions) if v['table']==info['current']),
-        format_func=lambda i:f'{i+1} · {versions[i]["operation"]["kind"]} · {versions[i]["rows"]:,} rows · {versions[i]["errors"]:,} conversion errors')
-    if st.button('Activate selected version'):
-        workspace.activate(table,versions[version]['table']); st.rerun()
-    filled=workspace.filled_rows(table)
-    if len(filled):
-        receipt=next(v for v in versions if v['table']==info['current'])['operation']
-        st.info(f'This version filled {receipt["filled"]:,} missing values in {receipt["column"]} with {receipt["fill_value"]!r} ({receipt["strategy"]}). Filled rows (first 1,000):')
-        st.dataframe(filled,hide_index=True,width='stretch')
-    errors=workspace.conversion_errors(table)
-    if len(errors):
-        st.warning('Conversion errors were retained, not silently discarded. Showing at most 1,000; the complete ledger remains in the workspace database.')
-        st.dataframe(errors,hide_index=True,width='stretch')
-    with st.expander('Full source and transformation receipt'): st.json(info)
+        st.caption('This makes a new version; you can go back under History & undo. Values that cannot be converted become empty and are listed there.')
+        if st.button('Apply preparation to a new version',type='primary'):
+            cleaning.transform(workspace,table,spec); st.rerun()
+    with meaning:
+        setup_card(workspace,table,report)
+        query=st.text_input('Find a column',key='column-search-'+table)
+        catalog=[{'Column':c['column'],'Looks like':c['inferred_type'],'Missing':c['missing'],
+            'Different values':c['distinct'],'Empty-like words':c['potential_missing_markers'],'Numbers':c['numeric_values'],'Dates':c['recognized_dates']}
+            for c in report['columns']
+            if query.lower() in c['column'].lower()]
+        st.dataframe(pd.DataFrame(catalog),hide_index=True,width='stretch')
+        col=st.selectbox('Look at one column',info['columns'])
+        detail=next(c for c in report['columns'] if c['column']==col)
+        for hypothesis in detail['candidates']:
+            st.write('**Possible '+hypothesis['role']+'** · '+hypothesis['confidence']+'. '+hypothesis['basis'])
+        if detail['key_candidate']: st.caption('Values are unique and nonmissing in this version; business key identity still needs confirmation.')
+        if detail['statistics']:
+            st.dataframe(pd.DataFrame(detail['statistics'].items(),columns=['Statistic','Value']),hide_index=True,width='stretch')
+        with st.expander('Set units, date meaning and row meaning for this column'):
+            sem=info.get('semantics',{})
+            with st.form('field-review-'+table+'-'+col):
+                role=st.selectbox('Field role',ROLES,index=ROLES.index(info['roles'].get(col,'unassigned')))
+                unit=st.text_input('Field units / currency',sem.get('units',{}).get(col,''))
+                purpose=st.text_input('Timestamp purpose',sem.get('date_purposes',{}).get(col,''))
+                grain=st.text_input('Reviewed row grain',info['grain'])
+                basis=st.checkbox('Use this field as the shared date basis',value=sem.get('date_basis')==col)
+                reviewed=st.checkbox('I confirm these field definitions and row grain')
+                apply=st.form_submit_button('Approve field definition')
+            if apply:
+                if not reviewed: st.warning('Confirm the definitions before approval.')
+                else:
+                    roles=info['roles']|{col:role}; units=sem.get('units',{})|{col:unit}; purposes=sem.get('date_purposes',{})|{col:purpose}
+                    selected=col if basis else None if sem.get('date_basis')==col else sem.get('date_basis')
+                    workspace.approve_semantics(table,roles,grain,units=units,date_purposes=purposes,date_basis=selected)
+                    st.session_state['ux-date-basis-'+str(workspace.directory)+'-'+table]=selected
+                    st.rerun()
+        with st.expander('What this dataset may support'):
+            st.write(report['understanding']['type_hypothesis'])
+            st.write(report['understanding']['row_grain_hypothesis'])
+            st.write('Row grain: '+info['grain'])
+            st.write('**Possible analyses**'); st.markdown('\n'.join('- '+v for v in report['possible_analyses']))
+            st.write('**Definitions and limitations**'); st.markdown('\n'.join('- '+v for v in report['unsupported_without_definitions']))
+            date_fields={c['column']:c['date_range'] for c in report['columns'] if 'date_range' in c}
+            if date_fields:
+                st.write('**Observed date coverage**')
+                for field,(start,end) in date_fields.items(): st.write(f'{field}: {start} to {end}. Source completeness is not inferred.')
+        with st.expander('Detailed roles for all columns'):
+            suggestions=safe_role_suggestions(report,info)
+            st.caption('The editor prefills generic measure/category suggestions from automatic profiling. Review several together, confirm the row grain and save once. Suggestions do not approve units, financial meanings, outcomes or dates; nothing is saved until you confirm.')
+            with st.form('universal-roles-'+str(workspace.directory)+'-'+table):
+                grain=st.text_input('What does one row represent?',info['grain'])
+                semantics=info.get('semantics',{})
+                frame=pd.DataFrame({'column':info['columns'],'role':[suggestions.get(c,info['roles'].get(c,'unassigned')) for c in info['columns']],
+                    'units':[semantics.get('units',{}).get(c,'') for c in info['columns']],
+                    'date purpose':[semantics.get('date_purposes',{}).get(c,'') for c in info['columns']]})
+                changed=st.data_editor(frame,hide_index=True,disabled=['column'],width='stretch',
+                    column_config={'role':st.column_config.SelectboxColumn('Role to review',options=ROLES,required=True)})
+                date_options=[None]+[c['column'] for c in report['columns'] if c['recognized_dates']]
+                basis=st.selectbox('Default analytical date basis',date_options,
+                    index=date_options.index(semantics.get('date_basis')) if semantics.get('date_basis') in date_options else 0,
+                    format_func=lambda x:'No date basis selected' if x is None else x)
+                st.caption('Describe each timestamp separately: observation, transaction, completion, ingestion, scheduled or another event. A trend never silently chooses the first timestamp.')
+                approved=st.checkbox('I have reviewed the row grain, field definitions and units.')
+                submitted=st.form_submit_button('Save reviewed definitions')
+            if submitted:
+                if not approved: st.warning('Review the definitions before approval.')
+                elif not grain.strip() or grain.startswith('Unconfirmed'):st.warning('Describe what one row represents before approving business definitions. Basic descriptive statistics are already available without this approval.')
+                else:
+                    workspace.approve_semantics(table,dict(zip(changed.column,changed.role)),grain,
+                        units=dict(zip(changed.column,changed.units)),date_purposes=dict(zip(changed.column,changed['date purpose'])),date_basis=basis)
+                    st.session_state['ux-date-basis-'+str(workspace.directory)+'-'+table]=basis
+                    st.rerun()
+    with measure_tab:
+        metric_editor(workspace,table)
+        if measures:measures()
+    with history:
+        versions=info['versions']
+        version=st.selectbox('Version',list(range(len(versions))),index=next(i for i,v in enumerate(versions) if v['table']==info['current']),
+            format_func=lambda i:f'{i+1} · {versions[i]["operation"]["kind"]} · {versions[i]["rows"]:,} rows · {versions[i]["errors"]:,} conversion errors')
+        if st.button('Go back to this version'):
+            workspace.activate(table,versions[version]['table']); st.rerun()
+        filled=workspace.filled_rows(table)
+        if len(filled):
+            receipt=next(v for v in versions if v['table']==info['current'])['operation']
+            st.info(f'This version filled {receipt["filled"]:,} missing values in {receipt["column"]} with {receipt["fill_value"]!r} ({receipt["strategy"]}). Filled rows (first 1,000):')
+            st.dataframe(filled,hide_index=True,width='stretch')
+        errors=workspace.conversion_errors(table)
+        if len(errors):
+            st.warning('Conversion errors were retained, not silently discarded. Showing at most 1,000; the complete ledger remains in the workspace database.')
+            st.dataframe(errors,hide_index=True,width='stretch')
+        with st.expander('Every step in detail'): st.json(info,expanded=False)
 
 
 def metric_editor(workspace,table):

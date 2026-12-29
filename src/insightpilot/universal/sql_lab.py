@@ -28,12 +28,55 @@ FUNCTIONS=set('''count count_star sum avg mean median min max quantile_cont quan
     rank dense_rank row_number lag lead first_value last_value nth_value ntile
     cume_dist percent_rank sum_no_overflow count_distinct
     + - * / // % = != <> > >= < <= ~~ !~~ ~~* !~~* !__postfix
-    constant_or_null'''.split())
+    constant_or_null
+    string_agg group_concat list array_agg mode first last any_value arg_max arg_min max_by min_by
+    approx_count_distinct bool_and bool_or product sem kurtosis mad regr_slope regr_intercept regr_r2
+    quarter week weekofyear yearweek hour minute second dayname monthname dayofmonth dayofyear isodow
+    datetrunc datepart date datesub to_days to_weeks to_months to_years to_hours to_minutes to_seconds
+    split_part regexp_replace regexp_extract lpad rpad reverse repeat position strpos instr
+    prefix suffix mod trunc cbrt log2 pi radians degrees format printf list_value ~~~ is_distinct_from'''.split())
+
+
+def readable_error(exc):
+    """DuckDB's own message without its position marker, which refers to the wrapped query."""
+    text=str(exc).split('\nLINE')[0].split('\n\nLINE')[0].strip()
+    for prefix in ('Parser Error: ','Binder Error: ','Catalog Error: ','Conversion Error: ','Invalid Input Error: '):
+        text=text.removeprefix(prefix)
+    return text[:600]
+
+
+def column_types(workspace, table):
+    """SQL types for text columns whose every value reads as one type: {column: BIGINT|DOUBLE|DATE|TIMESTAMP}.
+
+    Imports keep text so nothing is lost. Codes with leading zeros, mixed columns and ambiguous dates stay text."""
+    source=quote(workspace.physical(table))
+    with workspace.connect() as con:
+        text=[r[0] for r in con.execute(f'DESCRIBE {source}').fetchall() if r[1]=='VARCHAR']
+        if not text: return {}
+        parts=[]
+        for name in text:
+            v=f"NULLIF(trim({quote(name)}),'')"
+            parts+=[f'count({v})',f"count(*) FILTER (WHERE regexp_full_match({v},'-?(0|[1-9][0-9]{{0,17}})'))",
+                f"count(*) FILTER (WHERE regexp_full_match({v},'[+-]?(0|[1-9][0-9]*)?([.][0-9]+)?([eE][+-]?[0-9]+)?') AND isfinite(try_cast({v} AS DOUBLE)))",
+                f"count(*) FILTER (WHERE regexp_full_match({v},'[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}') AND try_cast({v} AS DATE) IS NOT NULL)",
+                f"count(*) FILTER (WHERE regexp_full_match({v},'[0-9]{{4}}-[0-9]{{2}}-[0-9]{{2}}[T ][0-9:.]+') AND try_cast({v} AS TIMESTAMP) IS NOT NULL)"]
+        row=con.execute(f'SELECT {",".join(parts)} FROM {source}').fetchone()
+    types={}
+    for index,name in enumerate(text):
+        present,whole,number,day,moment=row[index*5:index*5+5]
+        if not present: continue
+        kind='BIGINT' if whole==present else 'DOUBLE' if number==present else 'DATE' if day==present else 'TIMESTAMP' if moment==present else None
+        if kind: types[name]=kind
+    return types
 
 
 class SQLLab:
-    def __init__(self, engine):
-        self.engine=engine
+    def __init__(self, engine, *, all_tables=False, types=None):
+        """`all_tables` also exposes the project's other datasets, unfiltered, and allows any join between them.
+
+        The default keeps joins to validated unique-key dimensions. Both modes parse every query, allow only
+        SELECT with allowlisted functions, and run on a read-only connection without file or network access."""
+        self.engine=engine; self.all_tables=all_tables; self.types=types or {}   # {table: column_types(...)}
         self.sources={'selected':engine.table, engine.table.casefold():engine.table}
         self.relationships={}
         for name,rel in load_relationships(engine.workspace).items():
@@ -44,6 +87,9 @@ class SQLLab:
             if current['right'].casefold()=='selected': continue
             self.relationships[name]=current
             self.sources[current['right'].casefold()]=current['right']
+        if all_tables:
+            for name in engine.workspace.tables():
+                if name.casefold()!='selected': self.sources.setdefault(name.casefold(),name)
 
     def catalog(self):
         result={}
@@ -60,11 +106,12 @@ class SQLLab:
         with duckdb.connect(config={'enable_external_access':'false'}) as con:
             try:
                 statements=con.extract_statements(sql)
+                if not statements: raise ValueError('Enter one SELECT/CTE query, at most 20,000 characters.')
                 if len(statements)!=1 or statements[0].type!=duckdb.StatementType.SELECT:
                     raise ValueError('Only one read-only SELECT or nonrecursive CTE is allowed. Writes, commands and multiple statements are blocked.')
                 tree=json.loads(con.execute('SELECT json_serialize_sql(?)',[sql]).fetchone()[0])
-            except duckdb.Error as exc: raise ValueError('SQL could not be parsed. Check its syntax.') from exc
-        if tree.get('error'): raise ValueError('SQL could not be parsed.')
+            except duckdb.Error as exc: raise ValueError('SQL could not be parsed. Check its syntax. '+readable_error(exc)) from exc
+        if tree.get('error'): raise ValueError('SQL could not be parsed. '+str(tree.get('error_message',''))[:300])
         scans=set(); node_count=0
 
         def base(node):
@@ -79,6 +126,7 @@ class SQLLab:
             return None
 
         def join(node):
+            if self.all_tables: return      # the page explains that repeated keys repeat rows
             # Deliberately limited: explicit fact-to-unique-dimension equality.
             # CTE/subquery joins and CROSS/ASOF/USING are not silently trusted.
             left,right=node.get('left',{}),node.get('right',{})
@@ -134,7 +182,10 @@ class SQLLab:
         entries=[]
         for alias,table in self.sources.items():
             if alias=='selected': continue
-            body='SELECT * FROM selected' if table==self.engine.table else 'SELECT * FROM '+quote(self.engine.workspace.physical(table))
+            source='selected' if table==self.engine.table else quote(self.engine.workspace.physical(table))
+            casts=','.join(f'try_cast(trim({quote(c)}) AS {kind}) AS {quote(c)}' for c,kind in self.types.get(table,{}).items())
+            hidden=' EXCLUDE (_row_id)' if self.all_tables else ''
+            body='SELECT *'+hidden+(f' REPLACE ({casts})' if casts else '')+' FROM '+source
             entries.append(quote(alias)+' AS ('+body+')')
         return ','.join(entries)
 
@@ -152,7 +203,7 @@ class SQLLab:
                 'scope':self.catalog(),'relationships':self.relationships,'page':page,'page_size':size,
                 'time_limit_seconds':round(query_deadline(timeout,self.engine.info['rows']),2),
                 'memory_limit':memory_limit(),'external_access':False})
-        except duckdb.Error as exc: raise ValueError('SQL could not execute: '+str(exc).split('\nLINE')[0][:600]) from exc
+        except duckdb.Error as exc: raise ValueError('SQL could not execute: '+readable_error(exc)) from exc
         result['user_sql']=sql
         return result
 
@@ -188,7 +239,7 @@ class SQLLab:
     def save(self,name,sql,metric=None):
         sql,_=self.validate(sql)
         from .report import configuration
-        payload={'sql':sql,'analysis':configuration(self.engine,metric or Metric('Records'))}
+        payload={'sql':sql,'all_tables':self.all_tables,'analysis':configuration(self.engine,metric or Metric('Records'))}
         self.engine.workspace.save_object('query',name,payload)
 
     def reopen(self,name):
@@ -196,5 +247,5 @@ class SQLLab:
         payload=self.engine.workspace.saved_objects('query').get(name)
         if not payload: raise ValueError('Saved query not found.')
         engine,_=replay(self.engine.workspace,payload['analysis'])
-        lab=SQLLab(engine); lab.validate(payload['sql'])
+        lab=SQLLab(engine,all_tables=bool(payload.get('all_tables')),types=self.types); lab.validate(payload['sql'])
         return lab,payload['sql']

@@ -10,3 +10,4 @@ build/
 *.parquet
 .DS_Store
 **/.pbi/
+site/

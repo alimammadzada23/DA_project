@@ -6,7 +6,6 @@ are retained in hidden history/trash. Sources are relative and stay project-loca
 """
 from contextlib import contextmanager
 from datetime import datetime,timezone
-import fcntl
 import hashlib
 import json
 import os
@@ -15,6 +14,7 @@ import re
 import shutil
 import uuid
 
+from ..platform_support import file_lock
 from .store import Workspace
 from .workspace_labels import catalog,metadata,save_name,valid_name,valid_description
 
@@ -58,9 +58,7 @@ def digest(directory):
 def locked(root):
     root=Path(root);root.mkdir(parents=True,exist_ok=True)
     with (root/'.project-lock').open('a') as stream:
-        fcntl.flock(stream,fcntl.LOCK_EX)
-        try:yield
-        finally:fcntl.flock(stream,fcntl.LOCK_UN)
+        with file_lock(stream):yield
 
 
 def private_storage(root,name):

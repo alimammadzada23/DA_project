@@ -13,6 +13,7 @@ import pandas as pd
 
 from ..datasets import quote
 from ..engine_settings import query_deadline
+from ..platform_support import interrupt_after
 from .metrics import Metric
 from .profile import date_expression, numeric_expression
 from .context import AnalysisContext
@@ -96,6 +97,13 @@ class Engine:
                 params.append(float(f.value))
             elif f.operator=='ne':
                 clauses.append(f'{col} IS DISTINCT FROM ?'); params.append(f.value)
+            elif f.operator=='in':
+                values=list(f.value) if isinstance(f.value,(list,tuple)) else [f.value]
+                if not values or len(values)>200: raise ValueError('Choose 1–200 values for this filter.')
+                present=[v for v in values if v is not None]; parts=[]
+                if present: parts.append(f"{col} IN ({','.join('?'*len(present))})"); params.extend(present)
+                if len(present)<len(values): parts.append(f'{col} IS NULL')
+                clauses.append('('+' OR '.join(parts)+')')
             elif f.operator in ('is_missing','not_missing'):
                 missing=f"({col} IS NULL OR trim(CAST({col} AS VARCHAR))='')"
                 clauses.append(('NOT ' if f.operator=='not_missing' else '')+missing)
@@ -117,19 +125,17 @@ class Engine:
             columns, rows = stored
         else:
             with self.workspace.connect() as con:
-                timer = threading.Timer(deadline, con.interrupt); timer.start()
                 try:
-                    result = con.execute(full,[*self.parameters,*params])
-                    columns = [c[0] for c in result.description]
-                    rows = result.fetchmany(limit+1)
+                    with interrupt_after(deadline, con):
+                        result = con.execute(full,[*self.parameters,*params])
+                        columns = [c[0] for c in result.description]
+                        rows = result.fetchmany(limit+1)
                 except duckdb.InterruptException as exc:
                     raise ValueError(f'This calculation exceeded its time budget of {deadline:,.0f} seconds on {self.info["rows"]:,} rows. '
                                      'Narrow the filters or simplify it, then try again. No partial result is shown.') from exc
                 except duckdb.OutOfMemoryException as exc:
                     raise ValueError('This calculation exceeded its memory budget, even after using disk. '
                                      'Reduce the number of groups or narrow the filters, then try again.') from exc
-                finally:
-                    timer.cancel(); timer.join()
             _store_result(key,columns,rows,time.perf_counter()-started)
         signature = json.dumps({'table':self.table,'version':self.info['current'],'filters':[asdict(f) for f in self.filters],
                                 'sql':full,'parameters':[*self.parameters,*params], 'context':self.context.dictionary()},default=str,sort_keys=True)

@@ -1,7 +1,6 @@
 """Workflow presentation over the existing workspace, profile and Engine services."""
 from datetime import datetime, timezone
 from html import escape
-import hashlib
 
 import pandas as pd
 import streamlit as st
@@ -11,18 +10,31 @@ from .profile import numeric_status
 from .store import Workspace
 from .workspace_labels import catalog, metadata
 
-PRIMARY = ['Workspace Home','Data Hub','Quality & Preparation','Explore','Investigate','Reports']
-TOOLS = ['Overview','AI Analyst','SQL Lab','Advanced','BI Studio']
-PAGES = PRIMARY + TOOLS
+# Page identifiers are stored inside saved views and projects, so they never change; people see MENU labels.
+MENU = {
+    'Workspace Home': (':material/home:', 'Home'),
+    'Data Hub': (':material/upload_file:', 'Add data'),
+    'Quality & Preparation': (':material/fact_check:', 'Check & clean'),
+    'Overview': (':material/dashboard:', 'Dashboard'),
+    'Explore': (':material/bar_chart:', 'Charts & pivot'),
+    'SQL Lab': (':material/terminal:', 'SQL'),
+    'BI Studio': (':material/space_dashboard:', 'BI Studio'),
+    'Automatic Analysis': (':material/auto_awesome:', 'Automatic report'),
+    'Advanced': (':material/functions:', 'Statistics'),
+    'AI Analyst': (':material/chat:', 'AI analyst'),
+    'Investigate': (':material/search:', 'Investigate'),
+    'Reports': (':material/description:', 'Reports'),
+}
+PAGES = list(MENU)
 
 
 def scope_filters(filters):
-    labels={'eq':'=','ne':'≠','gt':'>','gte':'≥','lt':'<','lte':'≤','from':'from','through':'through','is_missing':'is missing','not_missing':'is not missing'}
+    labels={'eq':'=','ne':'≠','gt':'>','gte':'≥','lt':'<','lte':'≤','from':'from','through':'through','in':'is one of','is_missing':'is missing','not_missing':'is not missing'}
     descriptions=[]
     for item in filters:
         column=item['column'];operator=item['operator'];value=item.get('value')
         label=labels.get(operator.removesuffix('_numeric'),operator)
-        descriptions.append(column+' '+label+('' if operator in ('is_missing','not_missing') else ' '+('Missing' if value is None else str(value))))
+        descriptions.append(column+' '+label+('' if operator in ('is_missing','not_missing') else ' '+('Missing' if value is None else ', '.join('Missing' if v is None else str(v) for v in value) if isinstance(value,(list,tuple)) else str(value))))
     return '; '.join(descriptions) or 'No row filters'
 
 
@@ -51,59 +63,40 @@ def go(page, *, table=None, presets=None):
 
 
 PAGE_COPY = {
-    'Workspace Home': ('YOUR ANALYTICAL COMMAND CENTER', 'Data Analysis', 'Turn complexity into understanding. Bring your data, follow the evidence, and make your next decision with confidence.'),
-    'Data Hub': ('01 / CONNECT', 'Your data, in one place.', 'Import sources, inspect their structure, and keep every original intact.'),
-    'Quality & Preparation': ('02 / PREPARE', 'Build on trusted foundations.', 'Review data quality, define field meaning, and prepare reversible versions.'),
-    'Explore': ('03 / DISCOVER', 'Find the signal.', 'Compare segments, explore relationships, and save the evidence that matters.'),
-    'Investigate': ('04 / UNDERSTAND', 'From a question to a finding.', 'Establish what changed. Separate observations, hypotheses, and limitations.'),
-    'Reports': ('05 / COMMUNICATE', 'Make your evidence count.', 'Bring reproducible findings together into a clear, defensible report.'),
-    'Overview': ('ANALYTICAL OVERVIEW', 'The bigger picture.', 'Your selected metric and data scope, brought into focus.'),
-    'AI Analyst': ('LOCAL INTELLIGENCE', 'A thinking partner. Grounded in data.', 'Plan locally with Ollama and Qwen. Review calculations and limitations.'),
-    'SQL Lab': ('QUERY WORKBENCH', 'Ask precisely. Verify everything.', 'Read-only SQL over your selected data, with bounded results and execution evidence.'),
-    'Advanced': ('ANALYTICAL METHODS', 'Go beyond the surface.', 'Apply statistical methods with explicit assumptions and applicability checks.'),
-    'BI Studio': ('MODEL · DAX · REPORT', 'Model it. Measure it. Report it.', 'Build a semantic model, write DAX measures and design interactive report pages, the Power BI way.'),
+    'Workspace Home': ('Data Analysis', 'Drop in a file, see what it says, and share the result.'),
+    'Data Hub': ('Add data', 'Bring in files, databases or web data. Your originals are never changed.'),
+    'Quality & Preparation': ('Check & clean', 'See what is missing or odd, fix it with undo, and say what each column means.'),
+    'Overview': ('Dashboard', 'Your main number, its trend and the groups behind it. Use the filters to look closer.'),
+    'Explore': ('Charts & pivot', 'Compare groups, see how numbers spread, and build pivot tables.'),
+    'SQL Lab': ('SQL', 'Ask any question in SQL. Start from an example and change it.'),
+    'BI Studio': ('BI Studio', 'Build report pages with DAX measures, slicers and visuals, like in Power BI.'),
+    'Automatic Analysis': ('Automatic report', 'Pick the column you care about and get one complete report.'),
+    'Advanced': ('Statistics', 'Tests, regression, forecasts, cohorts, funnels and clusters.'),
+    'AI Analyst': ('AI analyst', 'Ask questions in plain words, answered by a model that runs on your computer.'),
+    'Investigate': ('Investigate', 'Find out which groups explain a change, and write down what you learned.'),
+    'Reports': ('Reports', 'Put saved charts, tables and findings into one report you can share.'),
 }
 
 
-def navigation(workspace):
-    from .command_navigation import wheel
-    item=metadata(workspace)
+def menu_label(page):
+    icon,name=MENU[page]
+    return icon+'\u2002'+name
+
+
+def navigation(workspace,menu=None):
+    """The left menu and a one-line page header. Returns the chosen page identifier."""
     st.session_state.setdefault('universal-page','Workspace Home')
-    active=st.session_state['universal-page']
-    if active not in PAGES:active='Workspace Home';st.session_state['universal-page']=active
-    eyebrow,title,copy=PAGE_COPY[active]
-    def alternative():
-        with st.container(key='workflow-nav'):
-            return st.radio('Analysis workflow',PAGES,key='universal-page',horizontal=True,label_visibility='collapsed')
-    def hero():
-        tables=workspace.tables()
-        tag=hashlib.sha256(str(workspace.directory).encode()).hexdigest()[:8]
-        selected=st.session_state.get('universal-table-'+tag)
-        info=tables.get(selected) or next(iter(tables.values()),None)
-        project=item['name'] if item['status']=='named' else 'Your next great question starts here'
-        badge='PROJECT / '+project if item['status']=='named' else 'LOCAL-FIRST BUSINESS INTELLIGENCE'
-        stats=(f'<div class="ip-statline"><div><strong>{len(tables):02d}</strong><span>Connected datasets</span></div>'
-               f'<div><strong>{sum(t["rows"] for t in tables.values()):,}</strong><span>Source records</span></div>'
-               f'<div><strong>{len(workspace.saved_objects("block")):02d}</strong><span>Saved evidence</span></div></div>') if active=='Workspace Home' else ''
-        st.markdown('<div class="ip-hero"><div class="ip-path">INSIGHTPILOT &nbsp; / &nbsp; '+escape(active.upper())+'</div>'
-            '<span class="ip-tag">'+escape(badge)+'</span><div class="eyebrow" style="margin-top:22px">'+eyebrow+'</div>'
-            '<h1>'+escape(title)+'</h1><div class="objective">'+escape(item.get('purpose') or item['description'] or copy)+'</div>'+stats+'</div>',unsafe_allow_html=True)
-        if info and active=='Workspace Home':st.caption('ACTIVE DATASET · '+info.get('display_name',info['source'].get('filename','Dataset'))+' · '+f'{info["rows"]:,} rows / {len(info["columns"])} fields')
-    expanded=st.session_state.get('_hub-expanded',False)
-    with st.container(key='command-header'):
-        if active=='Workspace Home':
-            left,right=st.columns([1.5,1],gap='large',vertical_alignment='center')
-            with left:hero()
-            with right:
-                with st.container(key='command-wheel-expanded' if expanded else 'command-wheel'):
-                    wheel(active,PAGES,presentation='home')
-        else:
-            hero()
-            with st.container(key='command-dock-expanded' if expanded else 'command-dock'):
-                wheel(active,PAGES,presentation='dock')
-        with st.expander('Accessible navigation'):
-            alternative()
-    return st.session_state['universal-page']
+    if st.session_state['universal-page'] not in PAGES:st.session_state['universal-page']='Workspace Home'
+    with (menu or st.sidebar).container(key='main-menu'):
+        page=st.radio('Menu',PAGES,key='universal-page',format_func=menu_label,label_visibility='collapsed')
+    if st.session_state.get('_scrolled-page')!=page:
+        # Streamlit keeps the old scroll position, which would open the new page halfway down.
+        st.session_state['_scrolled-page']=page
+        st.html(f'<script>/* {page} */document.querySelector(\'[data-testid="stMain"]\')?.scrollTo(0,0)</script>',unsafe_allow_javascript=True)
+    title,copy=PAGE_COPY[page];item=metadata(workspace)
+    project='<span class="ip-tag">'+escape(item['name'])+'</span>' if item['status']=='named' else ''
+    st.markdown('<div class="ip-head"><h1>'+escape(title)+'</h1><p>'+escape(copy)+'</p>'+project+'</div>',unsafe_allow_html=True)
+    return page
 
 
 def project_summary(workspace):
@@ -116,60 +109,92 @@ def project_summary(workspace):
     return {'tables':tables,'reports':reports,'investigations':briefs,'blocks':blocks,'views':views,'stage':stage,'activity':activity}
 
 
-def home(workspace):
+START_TILES = [
+    ('Overview','Dashboard','See the main numbers, trends and groups at a glance.'),
+    ('Explore','Charts & pivot','Compare, rank and cross any two fields.'),
+    ('SQL Lab','SQL','Query your data, starting from ready examples.'),
+    ('BI Studio','BI Studio','Report pages with DAX, slicers and visuals.'),
+    ('Automatic Analysis','Automatic report','One complete report about one column.'),
+    ('Quality & Preparation','Check & clean','Find problems and fix them with undo.'),
+]
+
+
+def home(workspace,table=None,report=None):
+    from .ui_setup import load_sample,quick_upload,setup_card
     from .ui_workspaces import request_transition,root_directory
     from .projects import saved_info
-    root=root_directory();peers=catalog(root)
-    st.markdown('<div class="eyebrow">YOUR CURRENT SESSION</div>',unsafe_allow_html=True)
-    a,b,c,d=st.columns(4)
-    if a.button('Upload dataset',type='primary',width='stretch'):go('Data Hub')
-    if b.button('Continue recent analysis',width='stretch'):go('Explore' if workspace.tables() else 'Data Hub')
-    if c.button('Investigate a problem',width='stretch'):go('Investigate' if workspace.tables() else 'Data Hub')
-    if d.button('View saved reports',width='stretch'):go('Reports')
-    if workspace.tables() and st.button('Run automatic analysis',key='ux-home-auto'):
-        go('Reports',presets={'reports-view':'Automatic analysis'})
-    st.caption('Analyses and report drafts remain in this temporary working session. Save Project or Save Changes is the only way to update Saved Projects.')
-    if st.button('New Project',width='stretch'):request_transition('new')
-    st.subheader('Saved Projects')
-    query=st.text_input('Find a project',placeholder='Search saved names or purposes')
-    visible=[p for p in peers if query.casefold() in (metadata(p)['name']+' '+metadata(p)['description']+' '+metadata(p).get('purpose','')).casefold()]
-    if not visible:st.info('No saved projects match. Start with an empty project, upload data, and click Save Project when you want to keep it.')
-    if len(visible)>12:st.caption('Showing the first 12 matches. Search to find another saved project.')
-    columns=st.columns(2)
-    for index,peer in enumerate(visible[:12]):
-        info=metadata(peer);summary=project_summary(peer);tag=info['id'];record=saved_info(peer)
-        with columns[index%2].container(border=True,key='ux-project-'+tag):
-            st.text(info['name'] if info['status']=='named' else 'Legacy unnamed project')
-            st.caption(card_description(info,record))
-            st.text('Dataset: '+(', '.join(t.get('display_name') or t['source'].get('filename',name) for name,t in summary['tables'].items()) or 'No dataset'))
-            st.caption('Last saved: '+saved_when(record['last_saved']))
-            left,right=st.columns(2)
-            if left.button('Open',key='ux-open-'+tag,width='stretch'):request_transition('open',peer.directory)
-            if right.button('Delete',key='project-delete-'+tag,width='stretch'):
-                st.session_state['_project-delete-target']=str(peer.directory);st.rerun()
-    st.subheader('Recent work')
-    objects=[]
-    for kind,category in [('view','Analysis'),('block','Evidence'),('layout','Document')]:
-        for name,value in workspace.saved_objects(kind).items():
-            if kind=='layout' and not name.startswith(('ux.report:','ux.investigation:')):continue
-            objects.append({'Name':name.removeprefix('ux.report:').removeprefix('ux.investigation:'),'Type':category,
-                            'Saved at':value.get('updated_at') or ((value.get('evidence') or {}).get('executed_at') if isinstance(value.get('evidence'),dict) else None) or 'Retained in project'})
-    if objects:st.dataframe(pd.DataFrame(objects[-8:][::-1]),hide_index=True,width='stretch')
-    else:st.markdown('<div class="ip-empty"><h3>A clean slate. A world of possibilities.</h3><p>Import a dataset to begin. Saved analyses, findings, and reports will appear here as you work.</p></div>',unsafe_allow_html=True)
-    if any(t['source']['origin']=='synthetic' for t in workspace.tables().values()):
-        st.warning('SYNTHETIC DATA · This project contains software-validation data; no business findings are implied.')
+    tables=workspace.tables()
+    if not tables:
+        with st.container(border=True,key='start-card'):
+            left,right=st.columns([1.6,1],gap='large')
+            with left:
+                st.subheader('1 · Add your data')
+                quick_upload(workspace,'home-upload')
+            with right:
+                st.subheader('No file at hand?')
+                st.write('Open an invented table of shop orders and try every page with it.')
+                if st.button('Try with sample data',type='primary',width='stretch',key='home-sample'):load_sample(workspace)
+                if st.button('More ways to add data',width='stretch',key='home-more-sources'):go('Data Hub')
+        steps=[('2 · Confirm the columns','InsightPilot suggests what is a date, a number or a group. You check it once.'),
+               ('3 · Look around','Open the dashboard, charts, pivot tables, SQL or BI Studio.'),
+               ('4 · Share','Save what matters and download a report.')]
+        for column,(title,text) in zip(st.columns(3),steps):
+            with column.container(border=True):st.markdown(f'**{title}**');st.caption(text)
+    else:
+        info=workspace.info(table) if table else next(iter(tables.values()))
+        st.markdown(f'**{info["source"].get("filename",table)}** · {info["rows"]:,} rows · {len(info["columns"])} columns'+(f' · {len(tables)} datasets in this project' if len(tables)>1 else ''))
+        if table and report and not info.get('semantics',{}).get('reviewed'):setup_card(workspace,table,report)
+        st.subheader('What do you want to do?')
+        for start in range(0,len(START_TILES),3):
+            for column,(page,title,text) in zip(st.columns(3),START_TILES[start:start+3]):
+                with column.container(border=True,key='tile-'+page.split()[0].lower()):
+                    st.markdown(f'**{MENU[page][0]}\u2002{title}**');st.caption(text)
+                    if st.button('Open '+title,key='home-open-'+page,width='stretch'):go(page)
+        with st.expander('Add another file'):quick_upload(workspace,'home-upload-more')
+        objects=[]
+        for kind,category in [('view','View'),('block','Chart or table'),('query','SQL query'),('layout','Document')]:
+            for name,value in workspace.saved_objects(kind).items():
+                if kind=='layout' and not name.startswith(('ux.report:','ux.investigation:')):continue
+                evidence=value.get('evidence')
+                objects.append({'Name':name.removeprefix('ux.report:').removeprefix('ux.investigation:'),'Type':category,
+                    'Saved':saved_when(value.get('updated_at') or evidence.get('executed_at')) if value.get('updated_at') or isinstance(evidence,dict) and evidence.get('executed_at') else 'In this project'})
+        if objects:
+            st.subheader('Recent work');st.dataframe(pd.DataFrame(objects[-8:][::-1]),hide_index=True,width='stretch')
+        if any(t['source']['origin']=='synthetic' for t in tables.values()):st.caption('SYNTHETIC DATA · This project contains invented practice data.')
+    peers=catalog(root_directory())
+    if peers:
+        st.subheader('Saved projects')
+        query=st.text_input('Find a project',placeholder='Search by name or purpose') if len(peers)>1 else ''
+        visible=[p for p in peers if query.casefold() in (metadata(p)['name']+' '+metadata(p)['description']+' '+metadata(p).get('purpose','')).casefold()]
+        if not visible:st.info('No saved project matches.')
+        if len(visible)>12:st.caption('Showing the first 12 matches. Search to find another saved project.')
+        columns=st.columns(2)
+        for index,peer in enumerate(visible[:12]):
+            info=metadata(peer);summary=project_summary(peer);tag=info['id'];record=saved_info(peer)
+            with columns[index%2].container(border=True,key='ux-project-'+tag):
+                st.text(info['name'] if info['status']=='named' else 'Legacy unnamed project')
+                st.caption(card_description(info,record))
+                st.text('Dataset: '+(', '.join(t.get('display_name') or t['source'].get('filename',name) for name,t in summary['tables'].items()) or 'No dataset'))
+                st.caption('Last saved: '+saved_when(record['last_saved']))
+                left,right=st.columns(2)
+                if left.button('Open',key='ux-open-'+tag,width='stretch'):request_transition('open',peer.directory)
+                if right.button('Delete',key='project-delete-'+tag,width='stretch'):
+                    st.session_state['_project-delete-target']=str(peer.directory);st.rerun()
+    st.caption('Nothing is saved until you press **Save Project** in the left panel.')
 
 
 def active_scope(engine,metric):
-    with st.container(border=True,key='active-scope'):
-        st.caption('ACTIVE ANALYSIS SCOPE')
-        left,right=st.columns([5,1])
-        left.text(f'{engine.info["source"].get("filename",engine.table)} · {engine.count():,} selected / {engine.info["rows"]:,} version rows · {metric.name} ({metric.units})')
-        if right.button('Adjust filters',width='stretch'):
+    """One line that says exactly which rows and which number the page shows."""
+    with st.container(key='active-scope'):
+        left,right=st.columns([6,1],vertical_alignment='center')
+        rows=engine.count();total=engine.info['rows']
+        parts=['**'+str(engine.info['source'].get('filename',engine.table)).replace('*','')+'**',f'{rows:,} rows' if rows==total else f'{rows:,} of {total:,} rows',
+               'Number of rows' if metric.name=='Records' else metric.name]
+        if engine.context.date_basis:parts.append(engine.context.date_basis+' by '+engine.context.time_grain)
+        if engine.filters:parts.append('Filters: '+scope_filters([{'column':f.column,'operator':f.operator,'value':f.value} for f in engine.filters]))
+        left.markdown(' · '.join(parts))
+        if right.button('Filters',width='stretch',key='open-filters',help='Opens the filters in the left panel.'):
             st.session_state['ux-show-filters']=True;st.rerun()
-        filters=scope_filters([{'column':f.column,'operator':f.operator,'value':f.value} for f in engine.filters])
-        st.caption(filters+' · Date basis: '+(engine.context.date_basis or 'not selected')+' · Version '+engine.info['current'][-10:])
-        st.caption('Change the dataset, shared filters or metric in the sidebar. Each chart and saved finding retains its own explicit scope.')
 
 
 def quality_findings(report,info):
@@ -246,28 +271,26 @@ def dataset_overview(workspace,table,report=None,*,new=False):
     info=workspace.info(table)
     if not report:
         with st.spinner('Profiling every row of this dataset…'):report=dataset_profile(str(workspace.directory),table,info['current'])
+    if not info.get('semantics',{}).get('reviewed'):
+        from .ui_data import suggested_fixes
+        from .ui_setup import setup_card
+        with st.container(key='import-fixes'):suggested_fixes(workspace,table,automatic=True)
+        setup_card(workspace,table,report)
     with st.container(border=True):
-        st.subheader(('Just imported · ' if new else 'Dataset overview · ')+info['source'].get('filename',table))
-        st.caption(f'{table} · {info["rows"]:,} rows · {len(info["columns"]):,} fields · {report["exact_duplicate_rows"]:,} exact duplicates retained')
-        st.text('Source: '+info['source']['origin']+' · SHA-256 '+info['source']['sha256'][:16])
+        st.subheader(info['source'].get('filename',table))
+        st.caption(f'{info["rows"]:,} rows · {len(info["columns"]):,} columns · {report["exact_duplicate_rows"]:,} exact duplicate rows (kept)')
         for warning in info.get('import_warnings',[]):st.warning(warning)
         sheet_overlap_details(info)
-        st.write('**How would you like to analyse this dataset?**')
-        manual,automatic=st.columns(2)
-        if manual.button('Analyze manually',key='ux-data-manual-'+table,width='stretch'):go('Quality & Preparation',table=table)
-        if automatic.button('Run automatic analysis',key='ux-data-auto-'+table,type='primary',width='stretch'):
-            go('Reports',table=table,presets={'reports-view':'Automatic analysis','auto-table':table})
-        st.caption('Manual: review quality, explore and investigate step by step. Automatic: one complete report you can read and download.')
         a,b,c=st.columns(3)
-        if a.button('Explore data',key='ux-data-explore-'+table,type='primary',width='stretch'):go('Explore',table=table)
-        if b.button('Review data quality',key='ux-data-quality-'+table,width='stretch'):go('Quality & Preparation',table=table)
-        if c.button('Start analysis',key='ux-data-analyze-'+table,width='stretch'):go('Investigate',table=table)
+        if a.button('Open dashboard',key='ux-data-explore-'+table,width='stretch'):go('Overview',table=table)
+        if b.button('Check & clean',key='ux-data-manual-'+table,width='stretch'):go('Quality & Preparation',table=table)
+        if c.button('Automatic report',key='ux-data-auto-'+table,width='stretch'):go('Automatic Analysis',table=table,presets={'auto-table':table})
         sample=Engine(workspace,table).records(0,size=10)
         st.dataframe(frame_of(sample).drop(columns=['_row_id'],errors='ignore'),hide_index=True,width='stretch')
-        st.caption('First 10 records from the active dataset version, without analytical filters. Original source and previous versions are retained.')
+        st.caption('The first 10 rows.')
         types=pd.DataFrame([{'Field':c['column'],'Detected type':c['inferred_type'],'Missing':c['missing'],'Missing %':round(100*c['missing']/report['rows'],1) if report['rows'] else 0} for c in report['columns']])
-        with st.expander('Detected fields, missingness and provenance'):
-            st.dataframe(types,hide_index=True,width='stretch');st.json(info['source'])
+        with st.expander('Columns and file details'):
+            st.dataframe(types,hide_index=True,width='stretch');st.caption('SHA-256 '+info['source']['sha256']);st.json(info['source'],expanded=False)
 
 
 def explore_guidance(engine,report):
@@ -279,9 +302,6 @@ def explore_guidance(engine,report):
     if engine.context.date_basis:recommendations.append(('Examine change over time','Calendar trend','Uses the shared, reviewed date meaning; gaps are not zeros.',{}))
     elif len(numeric)>1:recommendations.append(('Inspect a relationship','Numeric relationship','Compare paired numbers; association does not establish causation.',{}))
     if not recommendations:recommendations.append(('Inspect underlying records','Records','Start with the actual source rows; no chart or business meaning is assumed.',{}))
-    st.subheader('Explore your data')
-    st.caption('COMPARISONS · DISTRIBUTIONS · RELATIONSHIPS · TIME · COMPOSITION')
-    st.caption('Start with a suggested view, or use the chart selector below. Every view keeps your metric, filters and source version.')
     if categories:recommendations.append(('Understand concentration','Composition & Pareto','Shares and cumulative contribution with a full selected denominator.',{}))
     cols=st.columns(len(recommendations[:4]))
     for col,(title,target,reason,presets) in zip(cols,recommendations[:4]):

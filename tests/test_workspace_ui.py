@@ -20,7 +20,7 @@ def test_fresh_launch_has_one_product_and_no_synthetic_substitution(tmp_path,mon
     assert not app.metric
     text=' '.join(m.value for m in app.markdown)
     assert 'Customer Experience' not in text and 'Procurement Intelligence' not in text
-    next(button for button in app.button if button.label=='Upload dataset').click().run(timeout=30)
+    next(button for button in app.button if button.label=='More ways to add data').click().run(timeout=30)
     assert app.radio(key='universal-page').value=='Data Hub'
     assert any(w.label=='Dataset files' for w in app.get('file_uploader'))
 

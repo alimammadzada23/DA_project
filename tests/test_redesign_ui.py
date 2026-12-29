@@ -9,7 +9,7 @@ def field(app,kind,label):
 
 def test_composition_defaults_to_the_shared_category_and_saves_actual_evidence(app_workspace):
     app=open_page('Explore')
-    field(app,'selectbox','Comparison field').select('region').run(timeout=30)
+    field(app,'selectbox','Group by').select('region').run(timeout=30)
     field(app,'selectbox','What would you like to understand?').select('Composition & Pareto').run(timeout=30)
     assert not app.exception and not app.error
     assert field(app,'selectbox','Concentration grouping field').value=='region'
@@ -31,21 +31,13 @@ def test_period_comparison_survives_saving_its_chart(app_workspace):
     assert app_workspace.saved_objects('block')
 
 
-def test_consumed_component_event_never_overrides_native_navigation(app_workspace,monkeypatch):
-    monkeypatch.setattr('insightpilot.universal.command_navigation.command_hub',lambda **kwargs:{'page':'Explore','sequence':42})
-    app=AppTest.from_file(APP).run(timeout=30)
-    assert app.radio(key='universal-page').value=='Explore'
-    app.radio(key='universal-page').set_value('SQL Lab').run(timeout=30)
-    assert app.radio(key='universal-page').value=='SQL Lab'
-    assert not app.exception and not app.error
-    assert app_workspace.info('orders')['rows']==12
-
-
 def test_project_search_includes_independently_saved_business_purpose(app_workspace):
     from insightpilot.universal.workspace_labels import save_name
     from insightpilot.universal.projects import ProjectSession
     session=ProjectSession(app_workspace.directory.parent.parent,app_workspace.directory.name)
     session.save('Operations review','Dataset context',purpose='Understand delivery variation')
+    from insightpilot.universal.workspace_labels import create_named
+    create_named(session.root,'Another project')
     app=open_page('Workspace Home')
     field(app,'text_input','Find a project').set_value('delivery variation').run(timeout=30)
     assert not app.exception and not app.error
