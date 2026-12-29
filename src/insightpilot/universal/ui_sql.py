@@ -5,6 +5,7 @@ import plotly.express as px
 import streamlit as st
 
 from ..datasets import quote as always_quote
+from ..platform_support import IN_BROWSER
 from . import visuals
 from .engine import frame_of
 from .report import configuration, csv_export, excel_export, replay
@@ -125,12 +126,14 @@ def put(key, text, rerun=True):
 
 def editor(key):
     """Highlighted editor; the plain box is there for screen readers and for browsers that block components."""
-    from streamlit_ace import st_ace
-    epoch = str(st.session_state.get(key + '-epoch', 0)); plain = st.session_state.get('sql-plain-mode', False)
-    if plain: text = st.text_area('SQL query', value=st.session_state[key], height=230, key=key + '-plain-' + epoch)
-    else: text = st_ace(value=st.session_state[key], language='sql', theme='tomorrow_night', font_size=15, tab_size=2, wrap=True, min_lines=10, max_lines=26,
+    epoch = str(st.session_state.get(key + '-epoch', 0)); plain = IN_BROWSER or st.session_state.get('sql-plain-mode', False)
+    if plain:
+        with st.container(key='sql-box'): text = st.text_area('SQL query', value=st.session_state[key], height=230, key=key + '-plain-' + epoch)
+    else:
+        from streamlit_ace import st_ace
+        text = st_ace(value=st.session_state[key], language='sql', theme='tomorrow_night', font_size=15, tab_size=2, wrap=True, min_lines=10, max_lines=26,
                         auto_update=True, key=key + '-ace-' + epoch) or st.session_state[key]
-    st.toggle('Plain text box', key='sql-plain-mode', help='Use a simple text box instead of the coloured editor.')
+    if not IN_BROWSER: st.toggle('Plain text box', key='sql-plain-mode', help='Use a simple text box instead of the coloured editor.')
     return text
 
 

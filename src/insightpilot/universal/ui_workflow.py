@@ -225,8 +225,8 @@ def quality_overview(report,info):
     a,b,c=st.columns(3)
     a.metric('Missing cells',f'{missing:,}',help=f'{missing/cells:.1%} of cells are NULL or blank.' if cells else 'No cells.')
     b.metric('Exact duplicate rows',f'{report["exact_duplicate_rows"]:,}',help='Retained until you explicitly choose reversible deduplication.')
-    c.metric('Technically usable fields',str(len(usable)),help='Numeric descriptions or category counts; not approval of business meanings.')
-    with st.expander('Field completeness · visual comparison',expanded=True):
+    c.metric('Columns ready to use',str(len(usable)),help='Numeric descriptions or category counts; not approval of business meanings.')
+    with st.expander('How complete each column is',expanded=True):
         import plotly.graph_objects as go
         from .visuals import style
         columns=sorted(report['columns'],key=lambda c:c['missing'],reverse=True)[:30]
@@ -239,13 +239,13 @@ def quality_overview(report,info):
         figure.update_xaxes(range=[0,100],ticksuffix='%')
         figure.update_layout(height=min(850,max(260,len(columns)*25+100)))
         st.plotly_chart(figure,width='stretch',theme=None,key='quality-completeness')
-        st.caption('Full active version, before analytical filters. Nonmissing does not mean accurate or valid. Blank and NULL values count as missing.')
-    tabs=st.tabs([f'Review potential issues · {len(review)}',f'Optional improvements · {len(optional)}',f'Usable fields · {len(usable)}'])
+        st.caption('Empty cells count as missing. A filled cell can still be wrong.')
+    tabs=st.tabs([f'Look at these · {len(review)}',f'Worth knowing · {len(optional)}',f'Ready to use · {len(usable)}'])
     for tab,items,empty in zip(tabs,[review,optional,usable],['No signals of these parsing/missingness issues. Source accuracy still needs review.','No additional suggestions from these checks.','Review conversions or field roles to enable further calculations.']):
         with tab:
             if items:st.dataframe(pd.DataFrame(items),hide_index=True,width='stretch')
             else:st.caption(empty)
-    st.caption('Automatic checks prioritize review; they never remove rows, approve business meanings or classify statistical outliers as errors.')
+    st.caption('These checks only point things out. Nothing is changed or removed.')
 
 
 @st.cache_data(max_entries=24,show_spinner=False)
@@ -264,7 +264,7 @@ def sheet_overlap_details(info):
         st.write(f'First {len(overlap["examples"])} of these rows:')
         st.dataframe(pd.DataFrame([row|{'sheets':', '.join(row['sheets'])} for row in overlap['examples']]),hide_index=True,width='stretch')
         st.caption('Nothing was removed. Identical rows can be true repeat transactions, so check before deduplicating. '
-                   f'To keep one copy of each row: in Quality & Preparation, remove the sheet column and then deduplicate. That also removes the {overlap["duplicates_within_one_sheet"]:,} repeats that occur inside a single sheet.')
+                   f'To keep one copy of each row: in Check & clean, remove the sheet column and then deduplicate. That also removes the {overlap["duplicates_within_one_sheet"]:,} repeats that occur inside a single sheet.')
 
 
 def dataset_overview(workspace,table,report=None,*,new=False):
@@ -284,7 +284,7 @@ def dataset_overview(workspace,table,report=None,*,new=False):
         a,b,c=st.columns(3)
         if a.button('Open dashboard',key='ux-data-explore-'+table,width='stretch'):go('Overview',table=table)
         if b.button('Check & clean',key='ux-data-manual-'+table,width='stretch'):go('Quality & Preparation',table=table)
-        if c.button('Automatic report',key='ux-data-auto-'+table,width='stretch'):go('Automatic Analysis',table=table,presets={'auto-table':table})
+        if c.button('Automatic report',key='ux-data-auto-'+table,width='stretch'):go('Automatic Analysis',table=table)
         sample=Engine(workspace,table).records(0,size=10)
         st.dataframe(frame_of(sample).drop(columns=['_row_id'],errors='ignore'),hide_index=True,width='stretch')
         st.caption('The first 10 rows.')
@@ -297,10 +297,11 @@ def explore_guidance(engine,report):
     numeric=[c['column'] for c in report['columns'] if numeric_status(c,report,engine.info)]
     categories=[c['column'] for c in report['columns'] if c['inferred_type']=='category' and 1<c['distinct']<=100]
     recommendations=[]
-    if categories:recommendations.append(('Compare categories','Ranked groups','Record counts or the selected reviewed metric by an available category.',{'explore-groupby':engine.context.comparison or categories[0]}))
-    if numeric:recommendations.append(('Understand a distribution','Numeric distribution','Inspect the spread and missing inputs of a verified numeric field.',{}))
-    if engine.context.date_basis:recommendations.append(('Examine change over time','Calendar trend','Uses the shared, reviewed date meaning; gaps are not zeros.',{}))
-    elif len(numeric)>1:recommendations.append(('Inspect a relationship','Numeric relationship','Compare paired numbers; association does not establish causation.',{}))
+    if categories:recommendations.append(('Cross two fields','Pivot table','A table like in Excel, with totals and percentages.',{}))
+    if categories:recommendations.append(('Compare groups','Ranked groups','Which groups are highest and lowest.',{'explore-groupby':engine.context.comparison or categories[0]}))
+    if numeric:recommendations.append(('Understand a distribution','Numeric distribution','How the values of a number are spread.',{}))
+    if engine.context.date_basis:recommendations.append(('Examine change over time','Calendar trend','How your measure develops from period to period.',{}))
+    elif len(numeric)>1:recommendations.append(('Inspect a relationship','Numeric relationship','Whether two numbers move together.',{}))
     if not recommendations:recommendations.append(('Inspect underlying records','Records','Start with the actual source rows; no chart or business meaning is assumed.',{}))
     if categories:recommendations.append(('Understand concentration','Composition & Pareto','Shares and cumulative contribution with a full selected denominator.',{}))
     cols=st.columns(len(recommendations[:4]))

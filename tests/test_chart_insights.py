@@ -111,8 +111,8 @@ def test_missing_category_label(value):
 
 def test_time_guidance_distinguishes_unreviewed_dates_from_absent_dates():
     unreviewed={'columns':[{'column':'order_date','recognized_dates':40},{'column':'amount','recognized_dates':0}]}
-    assert 'order_date' in missing_date_basis(unreviewed) and 'date basis' in missing_date_basis(unreviewed)
-    assert missing_date_basis({'columns':[{'column':'amount','recognized_dates':0}]}).startswith('No recognized date field')
+    assert 'order_date' in missing_date_basis(unreviewed) and 'Check & clean' in missing_date_basis(unreviewed)
+    assert missing_date_basis({'columns':[{'column':'amount','recognized_dates':0}]}).startswith('This needs a date, and no column reads as one')
 
 
 def test_saved_project_cards_use_readable_time_and_do_not_mislabel_saved_projects():

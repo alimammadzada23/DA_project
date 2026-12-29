@@ -1,29 +1,29 @@
-# Start InsightPilot tomorrow
+# Everyday use on a Mac
 
-Keep using **`~/DA_project`**, your existing clone and its existing environment.
-There is no need to download another ZIP, clone again, reinstall Python, reinstall
-Ollama or download Qwen again.
+## The app icon (no Terminal)
 
-The published baseline is `b9451ca` on `codex/insightpilot-local-ai`. The separate
-reliability repair `716bd42` and BI workflow upgrade are **local until you authorize
-a push**. A pull cannot retrieve unpublished commits. After publication, update
-the existing clone using the safe steps below. See the [workflow and screenshot
-guide](BI_WORKFLOW_UPGRADE.md); no new installation or data migration is needed.
+Create it once, from the project folder:
 
-## Everyday startup
+```bash
+uv run python scripts/install_mac_app.py --desktop
+```
 
-1. In Finder, open your Home folder, then **DA_project**.
-2. Double-click **Start InsightPilot.command**.
-3. Leave its Terminal window open. Your browser opens when Streamlit is ready.
-4. Use **Workspace Home** to open your project and continue through Data Hub,
-   Quality, Explore, Investigate and Reports. For model assistance, open
-   **AI Analyst → Local AI Analyst**, refresh models and select `qwen3.5:4b`.
+This makes **InsightPilot** in your personal Applications folder and a shortcut on the Desktop.
 
-To stop, press **Control-C** in the launcher's Terminal. You can then close that
-window. Tomorrow, double-click the same file again. Stopping and restarting does
-not remove imported data, names, reviewed roles, saved analyses or report blocks.
-The separate Ollama application may remain running; this launcher does not stop
-another application's service.
+- **Open:** click the icon. Your browser opens when the app is ready, usually within a few seconds.
+- **Open again:** click the icon again; it returns to the running app.
+- **Stop:** press **Quit InsightPilot** at the bottom of the left panel. Closing the browser tab leaves the
+  app running in the background.
+- **If it cannot start,** a message says why. Details are in `~/Library/Logs/InsightPilot.log`.
+
+The icon only starts this project folder. It holds no data, installs nothing and downloads nothing. If you move
+the project folder, run the command again from the new place. To remove the icon, move it to the Trash; your
+projects stay.
+
+## With a Terminal window
+
+Double-click **Start InsightPilot.command** in the project folder and leave its window open. Press **Control-C** there
+to stop. Stopping never removes imported data, saved projects or reports.
 
 The real `.command` files must stay inside the project. You may create a Finder
 alias for your Desktop. Moving the **whole project folder** is supported because

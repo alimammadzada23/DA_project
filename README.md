@@ -1,69 +1,64 @@
 # InsightPilot
 
-**Turn a data file into charts, answers and reports, all on your own computer.**
+**Turn a data file into dashboards, SQL answers and reports. Free, private and easy to follow.**
 
-No account, no cloud and no coding needed.
+### [▶ Open InsightPilot in your browser](https://alimammadzada23.github.io/DA_project/)
 
-![InsightPilot BI Studio with a report page](docs/screenshots/bi-studio.png)
+Nothing to install and no account. Your files stay on your device.
 
-*BI Studio with DAX measures and a report page. The data shown is synthetic.*
+![InsightPilot dashboard](docs/screenshots/dashboard.jpg)
 
-## What it does
+*The data shown is invented sample data. Press “Try with sample data” to see the same page.*
 
-- **Opens your data:** CSV, Excel, Parquet and JSON, up to 100 million rows.
-- **Checks quality:** finds missing values, duplicates and problem fields.
-- **Makes charts:** trends, rankings, distributions and more, in a few clicks.
-- **Builds dashboards:** Power BI-style report pages with DAX measures.
-- **Analyses automatically:** pick a target column and get one complete report with every table, chart and test.
-- **Answers questions:** an optional AI analyst runs on your computer through Ollama.
-- **Creates reports:** save your findings and export them.
+## What you can do
 
-Your data stays on your computer unless you choose to connect an outside service.
+- **Dashboard:** your main numbers, trends and highlights, with filters.
+- **Charts & pivot:** compare groups, see how numbers spread, build pivot tables.
+- **SQL:** query and join your files, starting from ready-made examples.
+- **BI Studio:** report pages with DAX measures and slicers, like in Power BI.
+- **Automatic report:** pick a column and get one complete statistical report.
+- **Check & clean:** find problems, fix them in one click and undo any step.
+- **Statistics:** tests, regression, forecasts, cohorts, funnels and clusters.
+- **Reports:** collect your charts and download them as one file.
 
-## Quick start
+It opens CSV, Excel, Parquet and JSON files.
 
-You need [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/). Then run:
+## How to use it
+
+1. Drop in a file, or press **Try with sample data**.
+2. Check how each column will be used, then press **Confirm and open dashboard**.
+3. Explore with the menu on the left.
+4. Press **Save Project** to keep your work. Nothing is saved until you do.
+
+## On your own computer
+
+Install it if you have files over about 100 MB, want to connect databases, or want the AI analyst, which runs on your computer through [Ollama](https://ollama.com). You need [Git](https://git-scm.com/downloads) and [uv](https://docs.astral.sh/uv/getting-started/installation/):
 
 ```bash
 git clone https://github.com/alimammadzada23/DA_project.git
 cd DA_project
 uv sync --locked
+```
+
+**On a Mac**, create an app icon once. After that you just click it; no Terminal window opens.
+
+```bash
+uv run python scripts/install_mac_app.py --desktop
+```
+
+**On Windows or Linux**, start it with:
+
+```bash
 uv run streamlit run app.py
 ```
 
-InsightPilot opens in your browser. To stop it, press **Control-C** in the terminal.
-
-On a Mac, after the first run, you can double-click **Start InsightPilot.command** instead.
-
-## How to use it
-
-1. **Data Hub:** add your file.
-2. **Quality & Preparation:** check your data and say what each column means.
-3. **Explore:** make charts and find patterns.
-4. **Investigate:** write down what you found.
-5. **Reports:** turn your findings into a report.
-
-Press **Save Project** in the left sidebar to keep your work. Nothing is saved until you do.
-
-### Or let it analyse automatically
-
-After adding a file, choose **Run automatic analysis**. Pick the column you care about (for example, whether a customer left), and InsightPilot checks the data, makes safe fixes, compares every column with it and builds a report you can download as HTML or Excel. It shows the numbers; you draw the conclusions.
-
-## Built with
-
-Python · Streamlit · DuckDB · Plotly
-
 ## Learn more
 
-- [Automatic analysis](docs/AUTOMATIC_ANALYSIS.md)
-- [Working with large tables](docs/LARGE_DATA.md)
+- [Automatic report](docs/AUTOMATIC_ANALYSIS.md) and [every method behind it](docs/methods.md)
 - [BI Studio: dashboards and DAX](docs/BI_STUDIO.md)
+- [Working with large tables](docs/LARGE_DATA.md)
 - [Everyday use on a Mac](docs/MAC_EVERYDAY_USE.md)
+- [The browser edition](docs/WEB_EDITION.md)
 - [Technical overview](docs/TECHNICAL_OVERVIEW.md)
 
-## Run the tests
-
-```bash
-uv sync --locked --extra test
-uv run pytest -q
-```
+Built with Python, Streamlit, DuckDB and Plotly. Run the tests with `uv sync --locked --extra test` and `uv run pytest -q`.

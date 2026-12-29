@@ -233,7 +233,7 @@ def model_view(engine,model,state):
             span=engine.run(f"SELECT min({model.date_sql()}) AS first, max({model.date_sql()}) AS last FROM selected")
             first,last=span['rows'][0]
             st.caption(f'Date table spans {first} → {last} from {model.date_basis}. One-to-many relationship, single direction, like a marked date table.')
-        else:st.info('No Date table yet. Choose a date basis in the sidebar (reviewed in Quality & Preparation).')
+        else:st.info('No Date table yet. Choose a Date in the left panel.')
     with right:
         st.markdown('**Calculated columns**')
         if state['columns']:

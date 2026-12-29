@@ -1,4 +1,6 @@
 """Streamlit layer for automatic analysis: choose the target, watch each stage, read and download the report."""
+from html import escape
+
 import pandas as pd
 import plotly.io as pio
 import streamlit as st
@@ -13,16 +15,11 @@ TYPE_LABEL = {'binary': 'Binary (two classes)', 'multiclass': 'Multiclass (categ
 
 
 def automatic_page(workspace, active_table=None):
-    st.subheader('Automatic analysis')
-    st.caption('Profiles the data, applies only safe and reversible corrections, compares every field with your target and builds one '
-               'report with every table, chart and query. It computes and organises; it does not interpret or recommend.')
     tables = workspace.tables()
     if not tables:
-        st.info('Import a dataset in Data Hub first.'); return
+        st.info('Add data first.'); return
     names = list(tables)
-    if st.session_state.get('auto-table') not in names:
-        st.session_state['auto-table'] = active_table if active_table in names else names[0]
-    table = st.selectbox('Dataset', names, key='auto-table', format_func=lambda n: tables[n]['source'].get('filename', n) + ' · ' + n)
+    table = active_table if active_table in names else names[0]      # chosen once, in the left panel
     previous = [r for r in aa.list_runs(workspace) if r['table'] == table]
     tabs = st.tabs(['New analysis', f'Previous reports ({len(previous)})'])
     with tabs[0]:
@@ -47,17 +44,16 @@ def prepared_for(workspace, table):
 
 def setup(workspace, table):
     prepared = prepared_for(workspace, table)
-    st.markdown('**Step 1 · Data profile**')
-    st.caption(f'{len(prepared["columns"]):,} columns profiled in {prepared["seconds"]:.1f} s. The full findings appear in the report.')
-    st.markdown('**Step 2 · Choose the target**')
+    st.markdown('**Which column do you want to understand?** For example, whether an order was returned, or how much was spent.')
     suggestions = prepared['suggestions']
-    if suggestions:
+    with st.expander('Why these suggestions'):
         st.dataframe(pd.DataFrame([{'Column': s['column'], 'Type': TYPE_LABEL[s['target_type']], 'Reasons': '; '.join(s['reasons'])}
-                                   for s in suggestions[:8]]), hide_index=True, width='stretch')
+                                   for s in suggestions[:8]], columns=['Column', 'Type', 'Reasons']), hide_index=True, width='stretch')
         st.caption('Suggestions come from column types and values. Names are hints only.')
     eligible = [n for n, c in prepared['columns'].items() if c['allowed_target_types']]
     ordered = [s['column'] for s in suggestions] + [n for n in eligible if n not in {s['column'] for s in suggestions}]
-    target = st.selectbox('Target column', [None] + ordered, index=1 if ordered else 0, key=f'auto-target-{table}',
+    left, right = st.columns(2)
+    target = left.selectbox('Target column', [None] + ordered, index=1 if ordered else 0, key=f'auto-target-{table}',
                           format_func=lambda v: 'No target (descriptive report)' if v is None else v)
     target_type = positive = None
     if target:
@@ -69,7 +65,7 @@ def setup(workspace, table):
         if target_type == 'binary':
             labels = [v for v, _ in column['values']]
             suggested = aa.suggest_positive(column['values'])
-            positive = st.selectbox('Positive class', labels, index=labels.index(suggested), key=f'auto-positive-{table}-{target}',
+            positive = right.selectbox('Positive class', labels, help='The outcome you count as a yes.', index=labels.index(suggested), key=f'auto-positive-{table}-{target}',
                                     format_func=lambda v: f'{target} = {v}')
     time_axis = None
     if prepared['date_columns']:
@@ -110,6 +106,13 @@ def show_items(items, key):
         else:
             st.plotly_chart(pio.from_json(item['figure']), width='stretch', theme=None, key=f'auto-{key}-{item["id"]}',
                             config={'displaylogo': False})
+
+
+def finding_card(f):
+    """One finding in full; its text contains data values, so everything is escaped."""
+    notes = ' '.join(f.get('caveats') or [])
+    return (f'<div class="ip-find {escape(f["severity"])}"><b>{escape(f["id"])} · {escape(f["label"])} · {escape(f["severity"])}</b>'
+            f'<div>{escape(f["statement"])}</div>' + (f'<small>{escape(notes)}</small>' if notes else '') + '</div>')
 
 
 def findings_frame(findings):
@@ -162,10 +165,9 @@ def show_report(output, key):
     st.markdown(f'#### Top findings')
     if findings:
         st.caption('Ordered by severity; associations, not causes. Each finding names the table or chart that supports it.')
-        st.dataframe(findings_frame(findings[:top]), hide_index=True, width='stretch')
-        if len(findings) > top:
-            with st.expander(f'All {len(findings)} findings'):
-                st.dataframe(findings_frame(findings), hide_index=True, width='stretch')
+        st.markdown(''.join(finding_card(f) for f in findings[:top]), unsafe_allow_html=True)
+        with st.expander(f'All {len(findings)} findings as a table'):
+            st.dataframe(findings_frame(findings), hide_index=True, width='stretch')
     else:
         st.caption('No findings met the reporting thresholds.')
     sections = output['sections']

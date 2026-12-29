@@ -44,7 +44,7 @@ def stage_table(app):
 
 def test_reports_still_opens_on_the_report_builder(session):
     app = open_page('Reports')
-    assert any(h.value == 'Build a defensible business report' for h in app.subheader)
+    assert any(h.value == 'Build a report' for h in app.subheader)
 
 
 def test_dataset_page_offers_manual_or_automatic(session):

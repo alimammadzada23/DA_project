@@ -71,10 +71,10 @@ synthetic diagnostics and independent DuckDB references. See the
    one. Upload and analyze without saving. Use **Save Project** to name and retain
    it, **Save Changes** to update a saved project, or **Discard Project** to leave
    temporary work behind. Saved-project cards have Open and confirmed Delete actions.
-2. **Data Hub:** import a CSV/TSV/XLSX/Parquet/JSON/JSONL file or read-only database
+2. **Add data:** import a CSV/TSV/XLSX/Parquet/JSON/JSONL file or read-only database
    snapshot. Original source bytes, SHA-256, row count and versions are retained.
    Inspect the automatic library preview and choose the next workflow action.
-3. **Quality & Preparation:** review prioritized signals and usable fields,
+3. **Check & clean:** review prioritized signals and usable fields,
    and review generic suggestions for several fields together when needed. Basic
    numeric statistics and grouped record counts already work without semantic
    approval. Business metrics, units, outcomes and timestamp meanings still need
@@ -103,8 +103,8 @@ retain the data version and chart preset.
 | Navigation | Working capability |
 | --- | --- |
 | Overview | Reviewed metric, data-specific charts, deterministic findings, SQL/provenance, supporting records |
-| Data Hub | Multi-table file imports, separator preview, SQLite/DuckDB snapshots, bounded configured HTTP APIs, optional PostgreSQL, structural XES import, relationship receipts |
-| Quality & Preparation | Full searchable catalog, summaries, reviewed roles/units/date purposes, reversible typing, locale parsing, null mapping, trim, date assembly, rename/select, deduplication and undo |
+| Add data | Multi-table file imports, separator preview, SQLite/DuckDB snapshots, bounded configured HTTP APIs, optional PostgreSQL, structural XES import, relationship receipts |
+| Check & clean | Full searchable catalog, summaries, reviewed roles/units/date purposes, reversible typing, locale parsing, null mapping, trim, date assembly, rename/select, deduplication and undo |
 | Explore | Ranked bars, histograms, scatterplots, calendar trends, group box summaries, bounded heatmaps, genuine bar-selection drill-through and paginated records |
 | SQL Lab | Guided builder, SQL-highlighted editor and accessible text alternative, SELECT/CTE validation, approved joins, time/memory/row limits, EXPLAIN, named queries, charts and report blocks |
 | Advanced | Statistical comparisons, regression, outliers, time analysis, guarded baseline forecasts, cohorts, funnels, RFM, text, clustering, contribution/rate-mix and event sequences |
@@ -164,5 +164,5 @@ Local Ollama configuration and its separate privacy boundaries are documented in
 [LOCAL_AI_ARCHITECTURE.md](LOCAL_AI_ARCHITECTURE.md).
 
 Earlier database formats remain usable through `uv run insightpilot --help` and
-read-only Data Hub snapshots. Earlier source-specific Power BI assets remain in
+read-only imported snapshots. Earlier source-specific Power BI assets remain in
 `powerbi/`; the unified Reports page prepares the current dataset independently.

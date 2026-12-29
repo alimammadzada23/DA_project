@@ -143,13 +143,12 @@ def fields(report):
 
 
 def missing_date_basis(report):
-    """Explain why time analysis is unavailable without implying the data has no dates."""
+    """Explain why time analysis is unavailable and where to switch it on."""
     recognized=[c['column'] for c in report['columns'] if c['recognized_dates']]
     if recognized:
-        return ('Time analysis needs a reviewed date basis. Date values were recognized in: '+', '.join(recognized[:4])+
-                ('…' if len(recognized)>4 else '')+'. In Quality & Preparation, open “Review this field and row grain”, '
-                'set the role to date, describe what the date measures and select it as the shared date basis.')
-    return 'No recognized date field is available. Convert explicit slash or text dates in Quality & Preparation first.'
+        return ('This needs a date. Choose one under **Date** in the left panel. If the list is empty, open **Check & clean → Columns** and use '
+                +', '.join(recognized[:4])+('…' if len(recognized)>4 else '')+' as a date.')
+    return 'This needs a date, and no column reads as one. **Check & clean → Fix & clean** can turn text into dates.'
 
 
 def explorer(engine,report,metric,scope):
@@ -501,7 +500,7 @@ def _main():
         if view and st.button('Restore saved view'):
             restored,m=replay(workspace,saved[view]['analysis'])
             if restored.table!=table or restored.info['current']!=info['current']:
-                st.warning('Select the saved table and version in Quality & Preparation before restoring the visible dashboard. Reports can replay older versions directly.')
+                st.warning('This view belongs to another version of the data. Go back to that version in Check & clean → History & undo first.')
             else:
                 st.session_state['restored-analysis-'+state]=saved[view]['analysis']
                 st.session_state['view-epoch-'+state]=st.session_state.get('view-epoch-'+state,0)+1
@@ -525,7 +524,7 @@ def _main():
     grain=st.sidebar.selectbox('Time step',['day','week','month','quarter','year'],index=['day','week','month','quarter','year'].index(current.time_grain),key='grain-'+widget,disabled=not date_basis)
     context=AnalysisContext(date_basis,grain,comparison).validate(info)
     report['date_basis']=date_basis
-    if page in ('Quality & Preparation','Investigate','Advanced') and coverage(info,report)['date_ambiguity'] and not date_basis: st.info(coverage(info,report)['notice'])
+    if semantics.get('reviewed') and page in ('Investigate','Advanced') and coverage(info,report)['date_ambiguity'] and not date_basis: st.info(coverage(info,report)['notice'])
     report['state_key']=state
     filters=sidebar_filters(workspace,table,report)
     if restored:
@@ -595,9 +594,9 @@ def _main():
     else:
         from .ui_deliverables import report_builder
         report_builder(engine,metric)
-        with st.expander('Quick selection report and manifest replay'):
+        with st.expander('Quick report from the current page settings'):
             reports(engine,report,metric,scope)
-        with st.expander('Evidence library, legacy assembly and Power BI exports'):
+        with st.expander('Saved items and Power BI export'):
             saved_reports(engine,metric,scope)
 
 

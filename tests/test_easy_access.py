@@ -265,5 +265,5 @@ def test_browser_edition_contains_the_app_and_pinned_libraries(tmp_path):
     import zipfile
     spec = importlib.util.spec_from_file_location('build_web', ROOT / 'scripts/build_web.py'); module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     folder = module.build(tmp_path / 'site'); html = (folder / 'index.html').read_text(); names = zipfile.ZipFile(folder / 'app.zip').namelist()
-    assert 'app.py' in names and 'insightpilot/universal/ui.py' in names and not any('__pycache__' in n or 'data/' in n or n.endswith(('.duckdb', '.csv')) for n in names)
+    assert 'web_app.py' in names and 'insightpilot/universal/ui.py' in names and not any('__pycache__' in n or 'data/' in n or n.endswith(('.duckdb', '.csv')) for n in names)
     assert '__STLITE__' not in html and f'@{module.STLITE}/' in html and 'plotly==' in html

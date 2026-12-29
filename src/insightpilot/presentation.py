@@ -55,9 +55,17 @@ button:focus-visible,input:focus-visible{outline:2px solid #8cf0db!important;out
 .st-key-setup-card{border-color:#2f6d68!important;}
 .st-key-active-scope{border-bottom:1px solid var(--ip-border);padding-bottom:8px;}
 .st-key-active-scope p{color:var(--ip-muted);font-size:14px;margin:0;}
+.st-key-sql-box textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:15px;line-height:1.55;}
 .ip-col{display:flex;gap:8px;font-size:13px;color:#c9d6e5;padding:1px 0;overflow-wrap:anywhere;}.ip-col span{width:14px;text-align:center;color:#6fcfc0;flex:none;}
 [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p{font-size:13px;color:var(--ip-muted);}
 .st-key-project-actions [data-testid="stElementContainer"]:has([data-project-unsaved]){display:none;}
+
+/* Dialogs are drawn outside the page container, so they need the colours too. */
+[role="dialog"],[role="dialog"] h1,[role="dialog"] h2,[role="dialog"] [data-testid="stMarkdownContainer"] p{color:var(--ip-ink);}
+[role="dialog"] [data-testid="stForm"],[role="dialog"] [data-testid="stVerticalBlock"],[role="dialog"] [data-testid="stElementContainer"]{max-width:100%;box-sizing:border-box;}
+.ip-find{border:1px solid var(--ip-border);border-left:3px solid #4d6b8c;border-radius:10px;background:var(--ip-panel);padding:10px 14px;margin:0 0 8px;}
+.ip-find.important{border-left-color:#f1bc73;}.ip-find.critical{border-left-color:#ef8e9a;}
+.ip-find b{font-size:13px;color:#a9bcd1;font-weight:600;}.ip-find div{font-size:15px;line-height:1.5;margin-top:2px;}.ip-find small{color:var(--ip-muted);font-size:13px;}
 
 @media(max-width:900px){
 .block-container{padding:1rem 1rem 3rem;}

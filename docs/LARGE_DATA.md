@@ -10,7 +10,7 @@ runs in DuckDB, and pages only receive bounded results. No rows are sampled or d
 | Rows per table | 100 million. A larger import is refused as a whole |
 | Columns per table | 150 |
 | File size | No fixed limit. The free-disk check decides |
-| Browser upload | 512 MB per file. Use a path import for anything larger |
+| Browser upload | 1 GB per file. Use a path import for anything larger |
 | Excel | One sheet or all sheets, up to Excel's own 1,048,576 rows per sheet |
 
 ## Engine settings
@@ -36,7 +36,7 @@ If a calculation hits its limit, you get a clear message and no partial result.
 
 ## Import a file or folder by path
 
-Go to **Data Hub → Upload datasets → File or folder on this Mac** and enter a path.
+Go to **Add data → File or folder on this Mac** and enter a path.
 
 - **One file:** CSV, TSV, Parquet, JSON, JSON Lines or Excel.
 - **A folder:** its top-level files of one type become one table, with a `source_file`
@@ -58,7 +58,7 @@ which adds a `sheet` column. All sheets need the same column names.
 
 If identical rows appear in more than one sheet, the dataset page shows how many and
 lists the first 20. **Nothing is removed, so totals count those rows more than once
-until you decide.** To keep one copy of each row, go to **Quality & Preparation**, remove
+until you decide.** To keep one copy of each row, go to **Check & clean**, remove
 the `sheet` column, then deduplicate. That also removes rows repeated inside one sheet,
 which can be genuine repeat transactions, so check the counts first.
 

@@ -7,10 +7,8 @@ tables.
 
 ## How to use it
 
-1. Import a dataset in **Data Hub**.
-2. On the dataset page, choose **Run automatic analysis**. (**Analyze manually** keeps
-   the existing step-by-step workflow.) You can also start it from **Workspace Home**
-   or **Reports → Automatic analysis** for any imported table.
+1. Add a dataset and confirm its columns.
+2. Open **Automatic report** in the left menu. It uses the dataset chosen in the left panel.
 3. Check the suggested target and change it if needed: a column, its type (binary,
    multiclass or numeric), the positive class for a binary target, and optionally a
    date column as the time axis. **No target** gives a descriptive report.
@@ -180,7 +178,7 @@ hash are printed in every report.
 ## What it does not do
 
 It does not fill missing values, remove duplicates, merge spellings or explain results.
-To fill missing values yourself after reading the report, use **Quality & Preparation →
+To fill missing values yourself after reading the report, use **Check & clean → Fix & clean →
 fill_missing** (constant, median, mean or mode, an optional condition on another
 column, and an optional `<column>_was_missing` indicator). The fill value and filled
 rows are recorded in the version history.

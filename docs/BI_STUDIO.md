@@ -1,6 +1,6 @@
 # BI Studio — Power BI-style modelling, DAX and report pages
 
-BI Studio is the eleventh wheel destination. It lets you practise the core Power BI
+BI Studio is in the left menu. **Build a starter report** creates the first measures and a page for you. It lets you practise the core Power BI
 skills — semantic model, DAX measures, calculated columns, time intelligence and report
 pages with slicers — on any dataset in your project, on a Mac, with no Power BI Desktop.
 
@@ -45,7 +45,6 @@ Measures, calculated columns and pages are stored in the project workspace and f
   calculated columns, slicers, shared filters, error guidance, self-reference and injection attempts).
 - `tests/test_bi_studio_ui.py` — the real app: measure check/save, page, card, bar, slicer, invalid DAX, model tab.
 - `scripts/browser_bi_studio.py` — real Chromium render of a prepared report page and all tabs (synthetic data).
-- `scripts/browser_redesign.py` now derives the wheel destination count from `ui_workflow.PAGES` (11).
 
 This is a practice-grade DAX subset over DuckDB, not Microsoft's engine: results match DAX semantics for the
 supported functions on a single fact table with an automatic Date table. Validate production Power BI models in

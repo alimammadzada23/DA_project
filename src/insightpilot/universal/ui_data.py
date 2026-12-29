@@ -9,6 +9,7 @@ import uuid
 import pandas as pd
 import streamlit as st
 
+from ..platform_support import IN_BROWSER
 from .excel_stream import ALL_SHEETS, sheet_names
 from .disk_space import size_text
 from .file_readers import parse_column_names, scan_source
@@ -178,7 +179,10 @@ def _import_from_path(workspace,message_key):
 
 
 def _import_datasets(workspace,message_key):
-    tabs=st.tabs(['Files','File or folder on this Mac','Local databases','HTTP API','PostgreSQL','Event logs'])
+    if IN_BROWSER:
+        st.caption('Your files stay in this browser tab. Files up to about 100 MB work well; for larger files, folders and databases, use InsightPilot on your computer.')
+        tabs=[st.container()]
+    else:tabs=st.tabs(['Files','File or folder on this Mac','Local databases','HTTP API','PostgreSQL','Event logs'])
     with tabs[0]:
         files=st.file_uploader('Dataset files',type=['csv','tsv','xlsx','parquet','json','jsonl','ndjson'],accept_multiple_files=True,key=message_key+'-files')
         delimiter=st.selectbox('Delimited text separator',[None,',','\t',';','|'],format_func=lambda v:'By extension: comma for CSV, tab for TSV' if v is None else repr(v))
@@ -224,6 +228,7 @@ def _import_datasets(workspace,message_key):
         st.caption('CSV/TSV, flat Parquet, JSON and Excel stream into DuckDB. Up to 100 million rows and 1,000 columns; browser uploads are limited to 1 GB per file; use File or folder on this Mac for anything larger. '
                    'JSON must be a flat array; JSON Lines uses one object per line. '
                    'Malformed input is rejected atomically, with its original file and a rejection receipt retained.')
+    if IN_BROWSER:return
     with tabs[1]:_import_from_path(workspace,message_key)
     with tabs[2]:
         path=st.text_input('Local SQLite or DuckDB source path',key='universal-db-path')

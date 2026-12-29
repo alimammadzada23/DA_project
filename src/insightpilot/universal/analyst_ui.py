@@ -160,7 +160,10 @@ def render_interpretation(interpretation,entry_id):
 def render(engine,profile,metric,scope):
     st.subheader('Ask. Verify. Follow the evidence.')
     st.write('Ask about record counts, verified numeric statistics, reviewed business measures, groups, distributions and time. The model plans; InsightPilot calculates.')
-    mode=st.radio('Analyst mode',['Standard analysis','Local AI Analyst'],horizontal=True,key='analyst-mode')
+    from ..platform_support import IN_BROWSER
+    modes=['Standard analysis'] if IN_BROWSER else ['Standard analysis','Local AI Analyst']
+    if IN_BROWSER:st.info('The AI model runs on your own computer, so it is available in the installed edition. Standard analysis answers from your data here.')
+    mode=st.radio('Analyst mode',modes,horizontal=True,key='analyst-mode')
     config=None;available=True
     explain=False
     if mode=='Local AI Analyst':

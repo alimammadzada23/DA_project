@@ -6,6 +6,7 @@ import os
 
 import streamlit as st
 
+from ..platform_support import IN_BROWSER
 from .store import Workspace
 from .projects import ProjectSession,SESSION,CURRENT,delete_project
 from .workspace_labels import catalog,metadata,option_labels
@@ -61,7 +62,7 @@ def _restore(session):
 @st.dialog('Save Project',dismissible=False)
 def save_dialog(session):
     info=metadata(session.workspace)
-    st.caption('Save a complete snapshot of this project: its datasets, preparation versions, saved analyses, investigations, and report drafts. Subsequent edits remain temporary until Save Changes.')
+    st.caption('Keeps your data, cleaning steps, charts, queries and reports together. Later changes are saved only when you press Save Changes.')
     with st.form('explicit-save-project'):
         name=st.text_input('Project name',info['name'] if info['status']=='named' else '',max_chars=60)
         purpose=st.text_input('Business purpose (optional)',info.get('purpose',''),max_chars=240)
@@ -119,6 +120,8 @@ def choose_workspace():
         if token:
             try:session=ProjectSession(root,token)
             except (ValueError,OSError):
+                if IN_BROWSER:      # reopened link or cleared site data: begin again instead of showing an error
+                    _activate(ProjectSession.start(root));st.rerun()
                 st.error('This temporary session is unavailable. Saved projects have not been changed. Remove project_session from the address to start a new session.')
                 st.stop()
         elif configured and (Path(configured)/SESSION).exists():session=ProjectSession(root,Path(configured).name)
@@ -220,3 +223,4 @@ def project_actions(workspace):
             if right.button('Delete',width='stretch',key='delete-active-project'):
                 st.session_state['_project-delete-target']=str(session.target);st.rerun()
             if st.button('＋ New project',width='stretch'):request_transition('new')
+        if IN_BROWSER and workspace.tables():st.caption('Saved projects are kept in this browser, on this device.')

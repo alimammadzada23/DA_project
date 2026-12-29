@@ -114,23 +114,23 @@ def investigation_brief(engine,metric):
             workspace.save_object('layout','ux.investigation:'+title.strip(),{'kind':'ux.investigation','format_version':1,'title':title.strip(),'question':question,'observations':observations,'associations':associations,'hypotheses':hypotheses,'limitations':limitations,'actions':actions,'evidence':evidence,'analysis':configuration(engine,metric),'updated_at':datetime.now(timezone.utc).isoformat()})
             st.success('Saved the question, analyst notes, evidence references and analytical scope. No causal conclusion was generated.')
     a,b,c=st.columns(3)
-    if a.button('Establish evidence in Explore',width='stretch'):navigate_to('Explore')
+    if a.button('Establish evidence in Explore',width='stretch'):navigate_to('Overview')
     if b.button('Ask the local analyst',width='stretch'):navigate_to('AI Analyst')
     if c.button('Assemble a business report',width='stretch'):navigate_to('Reports')
 
 
 def report_builder(engine,metric):
     workspace=engine.workspace;tag=identity(workspace)
-    st.subheader('Build a defensible business report')
-    st.caption('Collect executed findings, arrange them in order, and add your interpretation. Reports keep each finding’s own source, version and filters. Narrative is supplied by you.')
+    st.subheader('Build a report')
+    st.caption('Pick saved charts and tables, put them in order and add your own words. Each one keeps its own data version and filters.')
     drafts={k:v for k,v in workspace.saved_objects('layout').items() if k.startswith('ux.report:')}
     selected=st.selectbox('Saved report draft',[None]+list(drafts),format_func=lambda x:'Start a new report' if x is None else x.removeprefix('ux.report:'))
     draft=drafts.get(selected,{})
     if draft:st.caption('This draft uses its saved evidence snapshots. Start a new report to choose newly updated findings.')
     blocks=workspace.saved_objects('block')|draft.get('blocks',{})
     if not blocks:
-        st.info('No saved evidence yet. Save a chart or table from Explore, AI Analyst or SQL Lab, then return to build your report.')
-        if st.button('Explore and save a finding',type='primary'):navigate_to('Explore')
+        st.info('Nothing saved yet. On any page, open **Save or export chart** and press **Save chart to report**, then come back here.')
+        if st.button('Open the dashboard',type='primary'):navigate_to('Overview')
         return
     key='ux-report-'+tag+'-'+str(selected)
     st.session_state['_project-report-editor']={'directory':str(workspace.directory),'prefix':key.replace(tag,'{project}',1)+'-','kind':'report','selected':selected}
